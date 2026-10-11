@@ -17,9 +17,11 @@ enum TextStreamClientFactory {
         switch choice {
         case .claude(let model):
             guard let apiKey = KeychainStore.currentAPIKey() else { return nil }
+            // The setting holds an id; the catalog adds what the API said
+            // the model accepts.
             return AnthropicClient(apiKey: apiKey,
                                    workspaceID: AppSettings.currentWorkspaceID(),
-                                   model: model)
+                                   model: ModelCatalog.shared.resolve(model))
         case .ollama(let name):
             return OllamaClient(baseURL: AppSettings.ollamaBaseURL, model: name)
         case .raw:

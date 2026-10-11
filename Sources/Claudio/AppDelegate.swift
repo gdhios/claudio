@@ -96,6 +96,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.statusMenu?.showUpdate(feed)
         }
         UpdateChecker.shared.startPeriodicChecks()
+        // The model list, at launch too: a model the API added is called
+        // with what it accepts before Settings are ever opened.
+        Task { await ModelCatalog.shared.refreshIfStale() }
 
         // First launch without a key: open Settings directly, on the tab
         // where the key goes.

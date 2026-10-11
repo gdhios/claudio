@@ -101,7 +101,9 @@ struct AnthropicClient: TextStreamClient {
             body["thinking"] = ["type": type]
         }
         if model.alwaysThinks {
-            body["output_config"] = ["effort": "low"]
+            if model.acceptsLowEffort {
+                body["output_config"] = ["effort": "low"]
+            }
             body["max_tokens"] = maxTokens + thinkingHeadroom
         }
         return body

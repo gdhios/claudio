@@ -1,9 +1,9 @@
 import Foundation
 
 /// The Claude models the pickers offer: the list the app ships, merged with
-/// the list the API serves. The API is asked at most once a day, when
-/// Settings open, and its answer is kept in the defaults so the next launch
-/// starts from it. Without a key, without network, or when the API fails,
+/// the list the API serves, with what it says each model accepts. The API
+/// is asked at most once a day, at launch or when Settings open, and its
+/// answer is kept in the defaults so the next launch starts from it. Without a key, without network, or when the API fails,
 /// the last good list stays — at worst the bundled one.
 ///
 /// The fetch is injected: a test hands a recorded answer, a failure, or
@@ -30,6 +30,11 @@ final class ModelCatalog: ObservableObject {
     static let refreshInterval: TimeInterval = 24 * 3600
     static let storedListKey = "modelCatalog.fetched"
     static let fetchedAtKey = "modelCatalog.fetchedAt"
+    /// What the stored list holds. A list stored by an older format lacks
+    /// something this version reads, and is asked again without waiting
+    /// for the day to pass. 2: the capabilities.
+    static let formatKey = "modelCatalog.format"
+    static let format = 2
 
     private let bundled: [ClaudioModel]
     private let defaults: UserDefaults
@@ -63,7 +68,8 @@ final class ModelCatalog: ObservableObject {
     }
 
     func needsRefresh(at date: Date) -> Bool {
-        needsRefresh(at: date, lastFetch: lastFetch)
+        defaults.integer(forKey: Self.formatKey) < Self.format
+            || needsRefresh(at: date, lastFetch: lastFetch)
     }
 
     /// Pure: a day since the last fetch, or never fetched.
@@ -82,6 +88,16 @@ final class ModelCatalog: ObservableObject {
         models = Self.merge(bundled: bundled, fetched: fetched)
         defaults.set(try? JSONEncoder().encode(fetched), forKey: Self.storedListKey)
         defaults.set(date.timeIntervalSinceReferenceDate, forKey: Self.fetchedAtKey)
+        defaults.set(Self.format, forKey: Self.formatKey)
+    }
+
+    // MARK: - Calling a model
+
+    /// The model as the list knows it: a setting holds an id alone, and
+    /// the request needs what the API said of that id. A model the list
+    /// doesn't hold comes back as it was.
+    func resolve(_ model: ClaudioModel) -> ClaudioModel {
+        models.first { $0 == model } ?? model
     }
 
     // MARK: - The API's answer
@@ -90,11 +106,14 @@ final class ModelCatalog: ObservableObject {
     struct FetchedModel: Codable, Equatable, Sendable {
         let id: String
         let displayName: String?
+        /// `nil` when the API said nothing, or the list was stored before
+        /// the capabilities were read.
+        var capabilities: ModelCapabilities? = nil
     }
 
-    /// Reads a `GET /v1/models` answer: `data[]` with `id` and
-    /// `display_name`. Throws when the answer isn't one. The dates are
-    /// ignored: the order comes from the ids (`merge`).
+    /// Reads a `GET /v1/models` answer: `data[]` with `id`,
+    /// `display_name` and `capabilities`. Throws when the answer isn't one.
+    /// The dates are ignored: the order comes from the ids (`merge`).
     static func parse(_ data: Data) throws -> [FetchedModel] {
         struct Answer: Decodable { let data: [FetchedModel] }
         let decoder = JSONDecoder()
@@ -116,7 +135,8 @@ final class ModelCatalog: ObservableObject {
             order.append(model.id)
         }
         for entry in fetched where ClaudioModel.isClaudeID(entry.id) {
-            let model = ClaudioModel(id: entry.id, displayName: entry.displayName)
+            let model = ClaudioModel(id: entry.id, displayName: entry.displayName,
+                                     capabilities: entry.capabilities)
             if byID[model.id] == nil { order.append(model.id) }
             // The API's name wins even over a bundled model: it is the
             // current one.

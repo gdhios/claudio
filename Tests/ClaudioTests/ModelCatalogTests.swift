@@ -25,6 +25,26 @@ final class ModelCatalogTests: XCTestCase {
         ],"first_id":"claude-sonnet-6","has_more":false,"last_id":"not-a-claude-model"}
         """.data(using: .utf8)!
 
+    /// Two models the app doesn't ship, with the `capabilities` the API
+    /// gives (trimmed to what Claudio reads, plus one it ignores): one that
+    /// can stop thinking, one that can't.
+    static let capabilitiesAnswer = """
+        {"data":[
+          {"type":"model","id":"claude-haiku-6","display_name":"Claude Haiku 6",
+           "capabilities":{"batch":{"supported":true},
+             "effort":{"supported":true,"low":{"supported":true},"medium":{"supported":true},
+                       "high":{"supported":true},"max":{"supported":true},"xhigh":null},
+             "thinking":{"supported":true,"types":{"adaptive":{"supported":true},
+                         "disabled":{"supported":true},"enabled":{"supported":false}}}}},
+          {"type":"model","id":"claude-fable-6","display_name":"Claude Fable 6",
+           "capabilities":{"effort":{"supported":true,"low":{"supported":true},"medium":{"supported":true},
+                                     "high":{"supported":true},"max":{"supported":true},"xhigh":{"supported":true}},
+             "thinking":{"supported":true,"types":{"adaptive":{"supported":true},
+                         "disabled":{"supported":false},"enabled":{"supported":false}}}}},
+          {"type":"model","id":"claude-sonnet-6","display_name":"Claude Sonnet 6","capabilities":null}
+        ],"has_more":false}
+        """.data(using: .utf8)!
+
     // MARK: - Reading the API
 
     func testTheAPIsAnswerReads() throws {
@@ -33,6 +53,19 @@ final class ModelCatalogTests: XCTestCase {
                        ["claude-sonnet-6", "claude-opus-5-5", "claude-opus-4-1-20250805",
                         "claude-opus-4-1", "claude-haiku-4-5", "not-a-claude-model"])
         XCTAssertEqual(fetched.first?.displayName, "Claude Sonnet 6")
+    }
+
+    /// The capabilities are read with the list: what a request needs to
+    /// call a model the app never shipped.
+    func testTheCapabilitiesAreRead() throws {
+        let fetched = try ModelCatalog.parse(Self.capabilitiesAnswer)
+        XCTAssertEqual(fetched[0].capabilities?.thinkingOffType, "disabled")
+        XCTAssertFalse(fetched[0].capabilities?.alwaysThinks ?? true)
+        XCTAssertNil(fetched[1].capabilities?.thinkingOffType)
+        XCTAssertEqual(fetched[1].capabilities?.alwaysThinks, true)
+        XCTAssertEqual(fetched[1].capabilities?.acceptsLowEffort, true)
+        XCTAssertNil(fetched[2].capabilities, "null is nothing said")
+        XCTAssertNil(try ModelCatalog.parse(Self.apiAnswer).first?.capabilities, "absent too")
     }
 
     func testAnAnswerThatIsntTheAPIsThrows() {
@@ -118,6 +151,44 @@ final class ModelCatalogTests: XCTestCase {
                                     now: { self.noon.addingTimeInterval(25 * 3600) })
         await tomorrow.refreshIfStale()
         XCTAssertEqual(calls, 2)
+    }
+
+    /// A list stored before the capabilities were read lacks them: it is
+    /// asked again at once, not the day after.
+    func testAListStoredByAnOlderFormatIsAskedAgain() async throws {
+        let defaults = freshDefaults()
+        let old = [ModelCatalog.FetchedModel(id: "claude-haiku-6", displayName: "Claude Haiku 6")]
+        defaults.set(try JSONEncoder().encode(old), forKey: ModelCatalog.storedListKey)
+        defaults.set(noon.timeIntervalSinceReferenceDate, forKey: ModelCatalog.fetchedAtKey)
+        var calls = 0
+        let catalog = ModelCatalog(bundled: ClaudioModel.bundled, defaults: defaults,
+                                   fetch: { calls += 1; return Self.capabilitiesAnswer },
+                                   now: { self.noon.addingTimeInterval(60) })
+        XCTAssertNil(catalog.resolve(ClaudioModel(id: "claude-haiku-6")).capabilities)
+        await catalog.refreshIfStale()
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(catalog.resolve(ClaudioModel(id: "claude-haiku-6")).thinkingOffType, "disabled")
+        await catalog.refreshIfStale()
+        XCTAssertEqual(calls, 1, "the new format is fresh for the day")
+    }
+
+    /// A setting holds an id alone. The request is built from the model as
+    /// the list knows it, capabilities included, and they survive on disk.
+    func testAModelIsCalledAsTheListKnowsIt() async {
+        let defaults = freshDefaults()
+        let catalog = ModelCatalog(bundled: ClaudioModel.bundled, defaults: defaults,
+                                   fetch: { Self.capabilitiesAnswer }, now: { self.noon })
+        await catalog.refreshIfStale()
+        let stored = ClaudioModel(rawValue: "claude-fable-6")!
+        XCTAssertNil(stored.capabilities)
+        XCTAssertTrue(catalog.resolve(stored).alwaysThinks)
+
+        let later = ModelCatalog(bundled: ClaudioModel.bundled, defaults: defaults,
+                                 fetch: { nil }, now: { self.noon })
+        XCTAssertTrue(later.resolve(stored).alwaysThinks, "read back from disk")
+        let unlisted = ClaudioModel(id: "claude-opus-9")
+        XCTAssertEqual(later.resolve(unlisted), unlisted)
+        XCTAssertNil(later.resolve(unlisted).capabilities)
     }
 
     /// A failed fetch changes nothing: the list on screen is the last good

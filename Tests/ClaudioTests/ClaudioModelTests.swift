@@ -113,6 +113,52 @@ final class ClaudioModelTests: XCTestCase {
         XCTAssertNil(ClaudioModel(id: "claude-sonnet-9").thinkingOffType)
     }
 
+    /// Haiku 5.5 thinks by default and accepts `disabled`
+    /// (platform.claude.com/docs, thinking-troubleshooting, read
+    /// 2026-10-11). Left on, it cut a correction mid-word.
+    func testHaiku55IsKnown() {
+        let haiku = ClaudioModel(id: "claude-haiku-5-5")
+        XCTAssertEqual(haiku.thinkingOffType, "disabled")
+        XCTAssertFalse(haiku.supportsTemperature)
+        XCTAssertEqual(haiku.pricing, ClaudioModel.Pricing(input: 0.10, output: 0.50))
+    }
+
+    /// A model the table doesn't know is called the way the API's list said
+    /// it accepts; a model the table knows keeps its verified row, even
+    /// against the list (Sonnet 5.5's `between_tools` isn't a capability).
+    func testAnUnknownModelFollowsItsCapabilities() {
+        let canStop = ModelCapabilities(
+            thinking: .init(supported: true, types: .init(adaptive: .init(supported: true),
+                                                          disabled: .init(supported: true))),
+            effort: .init(supported: true, low: .init(supported: true)))
+        let cannotStop = ModelCapabilities(
+            thinking: .init(supported: true, types: .init(adaptive: .init(supported: true),
+                                                          disabled: .init(supported: false))),
+            effort: .init(supported: true, low: .init(supported: true)))
+        let noThinking = ModelCapabilities(
+            thinking: .init(supported: false, types: .init(adaptive: .init(supported: false),
+                                                           disabled: .init(supported: true))),
+            effort: nil)
+
+        let haiku6 = ClaudioModel(id: "claude-haiku-6", capabilities: canStop)
+        XCTAssertEqual(haiku6.thinkingOffType, "disabled")
+        XCTAssertFalse(haiku6.alwaysThinks)
+
+        let fable6 = ClaudioModel(id: "claude-fable-6", capabilities: cannotStop)
+        XCTAssertNil(fable6.thinkingOffType)
+        XCTAssertTrue(fable6.alwaysThinks)
+        XCTAssertTrue(fable6.acceptsLowEffort)
+
+        let plain = ClaudioModel(id: "claude-plain-6", capabilities: noThinking)
+        XCTAssertNil(plain.thinkingOffType, "nothing to turn off")
+        XCTAssertFalse(plain.alwaysThinks)
+
+        XCTAssertEqual(ClaudioModel(id: "claude-sonnet-5-5", capabilities: cannotStop).thinkingOffType,
+                       "between_tools")
+        XCTAssertFalse(ClaudioModel(id: "claude-sonnet-5-5", capabilities: cannotStop).alwaysThinks)
+        XCTAssertNil(ClaudioModel(id: "claude-haiku-4-5", capabilities: canStop).thinkingOffType)
+    }
+
     /// Opus 5.5 cannot stop thinking: the effort is lowered instead, and
     /// the budget gets headroom so the thinking leaves room for the text.
     func testAModelThatAlwaysThinksRunsAtLowEffort() {

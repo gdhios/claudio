@@ -13,10 +13,14 @@ struct ClaudioModel: Hashable, Sendable {
     /// The name the API gave, when the model came from its list. `nil` for
     /// a model built from its id alone.
     private let apiDisplayName: String?
+    /// What the API's list said the model accepts, when it came from there
+    /// and said it. Read only for a model missing from `known`.
+    let capabilities: ModelCapabilities?
 
-    init(id: String, displayName: String? = nil) {
+    init(id: String, displayName: String? = nil, capabilities: ModelCapabilities? = nil) {
         self.id = id
         self.apiDisplayName = displayName
+        self.capabilities = capabilities
     }
 
     static func == (lhs: ClaudioModel, rhs: ClaudioModel) -> Bool { lhs.id == rhs.id }
@@ -157,9 +161,10 @@ struct ClaudioModel: Hashable, Sendable {
     }
 
     /// What one model accepts and costs. A wrong value is a 400 or a wrong
-    /// bill, so these only apply to the closed list below: a model this
-    /// version has never heard of gets no price, no `temperature` and no
-    /// thinking switch.
+    /// bill, so these only apply to the closed list below. A model this
+    /// version has never heard of gets no price and no `temperature`; its
+    /// thinking switch comes from what the API's list said of it
+    /// (`ModelCapabilities`), and is nothing when the list said nothing.
     struct Traits: Sendable {
         /// Anthropic's public pricing, platform.claude.com/docs (read
         /// 2026-09-25): refresh when it changes. Never the family's.
@@ -181,6 +186,8 @@ struct ClaudioModel: Hashable, Sendable {
 
     static let known: [String: Traits] = [
         "claude-haiku-4-5": Traits(pricing: Pricing(input: 1, output: 5), acceptsTemperature: true),
+        // Prompts up to 100,000 tokens; Claudio never sends longer.
+        "claude-haiku-5-5": Traits(pricing: Pricing(input: 0.10, output: 0.50), thinkingOffType: "disabled"),
         "claude-sonnet-5": Traits(pricing: Pricing(input: 2, output: 10), thinkingOffType: "disabled"),
         "claude-sonnet-5-5": Traits(pricing: Pricing(input: 2, output: 10), thinkingOffType: "between_tools"),
         "claude-opus-5": Traits(pricing: Pricing(input: 5, output: 25), thinkingOffType: "disabled"),
@@ -190,9 +197,18 @@ struct ClaudioModel: Hashable, Sendable {
     private var traits: Traits? { Self.known[id] }
 
     var supportsTemperature: Bool { traits?.acceptsTemperature ?? false }
-    /// `nil` when the model has no such switch.
-    var thinkingOffType: String? { traits?.thinkingOffType }
-    var alwaysThinks: Bool { traits?.alwaysThinks ?? false }
+    /// `nil` when the model has no such switch. A row in `known` is
+    /// verified and wins: Sonnet 5.5 turns thinking off with a value the
+    /// API's capabilities don't list.
+    var thinkingOffType: String? {
+        traits.map(\.thinkingOffType) ?? capabilities?.thinkingOffType
+    }
+    var alwaysThinks: Bool { traits?.alwaysThinks ?? capabilities?.alwaysThinks ?? false }
+    /// Whether a model that always thinks can be asked to think less. Every
+    /// such model in `known` can.
+    var acceptsLowEffort: Bool {
+        traits != nil ? alwaysThinks : capabilities?.acceptsLowEffort ?? false
+    }
     /// A model missing from the table has no price.
     var pricing: Pricing? { traits?.pricing }
 

@@ -230,4 +230,35 @@ final class AnthropicClientTests: XCTestCase {
         XCTAssertNil(sonnet["output_config"])
         XCTAssertEqual(sonnet["max_tokens"] as? Int, 400)
     }
+
+    /// A model the app never shipped, called from what the API's list said
+    /// of it: thinking off where it can be, low effort and headroom where it
+    /// can't, and no effort sent to a model that doesn't take it.
+    func testAModelFromTheAPIsListIsCalledByItsCapabilities() {
+        func capabilities(disabled: Bool, low: Bool) -> ModelCapabilities {
+            ModelCapabilities(
+                thinking: .init(supported: true, types: .init(adaptive: .init(supported: true),
+                                                              disabled: .init(supported: disabled))),
+                effort: .init(supported: low, low: .init(supported: low)))
+        }
+        let haiku = AnthropicClient.makeBody(
+            text: "t", system: "s",
+            model: ClaudioModel(id: "claude-haiku-6", capabilities: capabilities(disabled: true, low: true)), maxTokens: 400)
+        XCTAssertEqual(haiku["thinking"] as? [String: String], ["type": "disabled"])
+        XCTAssertNil(haiku["output_config"])
+        XCTAssertEqual(haiku["max_tokens"] as? Int, 400)
+
+        let fable = AnthropicClient.makeBody(
+            text: "t", system: "s",
+            model: ClaudioModel(id: "claude-fable-6", capabilities: capabilities(disabled: false, low: true)), maxTokens: 400)
+        XCTAssertNil(fable["thinking"])
+        XCTAssertEqual(fable["output_config"] as? [String: String], ["effort": "low"])
+        XCTAssertEqual(fable["max_tokens"] as? Int, 400 + AnthropicClient.thinkingHeadroom)
+
+        let stubborn = AnthropicClient.makeBody(
+            text: "t", system: "s",
+            model: ClaudioModel(id: "claude-fable-7", capabilities: capabilities(disabled: false, low: false)), maxTokens: 400)
+        XCTAssertNil(stubborn["output_config"])
+        XCTAssertEqual(stubborn["max_tokens"] as? Int, 400 + AnthropicClient.thinkingHeadroom)
+    }
 }
