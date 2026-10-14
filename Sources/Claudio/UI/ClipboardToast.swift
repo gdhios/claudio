@@ -87,9 +87,11 @@ final class ClipboardToast {
             panel.setFrameOrigin(NSPoint(x: visible.midX - size.width / 2,
                                          y: visible.maxY - size.height - 12))
         }
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { $0.duration = 0.15; panel.animator().alphaValue = 1 }
+        if !panel.orderInUnseenIfShooting(key: false) {
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.15; panel.animator().alphaValue = 1 }
+        }
         self.panel = panel
 
         hiding = Task { [weak self, weak panel] in

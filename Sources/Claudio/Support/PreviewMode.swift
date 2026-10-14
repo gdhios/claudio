@@ -274,6 +274,7 @@ final class PreviewDelegate: NSObject, NSApplicationDelegate {
         window.contentView = MenuBarPreviewView(frame: NSRect(x: 0, y: 0, width: 460, height: 232))
         let screen = NSScreen.screens.first?.frame ?? .zero
         window.setFrameOrigin(NSPoint(x: screen.minX + 480, y: screen.minY + 760))
+        if window.orderInUnseenIfShooting(key: true) { return }
         window.makeKeyAndOrderFront(nil)
     }
 

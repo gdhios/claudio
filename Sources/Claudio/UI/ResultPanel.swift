@@ -287,6 +287,7 @@ final class ResultPanel: NSPanel {
                 }
             }
         }
+        if orderInUnseenIfShooting(key: true) { return }
         alphaValue = 0
         makeKeyAndOrderFront(nil)
         NSAnimationContext.runAnimationGroup { context in

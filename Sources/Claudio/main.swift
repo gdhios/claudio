@@ -15,7 +15,9 @@ if let previewIndex = CommandLine.arguments.firstIndex(of: "--preview") {
     let previewApp = NSApplication.shared
     let previewDelegate = PreviewDelegate(mode: mode)
     previewApp.delegate = previewDelegate
-    previewApp.setActivationPolicy(.accessory)
+    // A shot is never seen: an app that may not activate can't take the
+    // keyboard from whoever is working, whatever a screen asks for.
+    previewApp.setActivationPolicy(PreviewRun.isOffscreen ? .prohibited : .accessory)
     previewApp.run()
 }
 

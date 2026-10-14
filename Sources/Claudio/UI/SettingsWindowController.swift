@@ -35,6 +35,7 @@ final class SettingsWindowController {
         win.title = loc("Réglages Claudio", en: "Claudio Settings")
         NSApp.activate(ignoringOtherApps: true)
         if !onScreen { win.center() }
+        if win.orderInUnseenIfShooting(key: true) { return }
         win.makeKeyAndOrderFront(nil)
     }
 
