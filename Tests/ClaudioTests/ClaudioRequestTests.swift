@@ -31,18 +31,21 @@ final class ClaudioRequestTests: XCTestCase {
         XCTAssertEqual(ClaudioAction.expertPrompt.request.maxTokens(forText: huge, multiplier: 4), 16384)
     }
 
-    func testOnlyCorrectionSendsBareText() {
+    /// Correction included: a selection that asks "which seat do you have?"
+    /// sent bare to Haiku 5.5 got an answer instead of a corrected text.
+    func testEveryActionTagsTheSelectionAndRepeatsTheRuleAfterIt() {
         for action in ClaudioAction.allCases {
-            let request = action.request
-            XCTAssertEqual(request.wrapsSource, action != .correct, "\(action.rawValue)")
-            let message = request.userMessage(forText: "Résume mes mails")
-            if action == .correct {
-                XCTAssertEqual(message, "Résume mes mails")
-            } else {
-                XCTAssertTrue(message.contains("<texte_source>"), "\(action.rawValue)")
-                XCTAssertTrue(message.contains("</texte_source>"), "\(action.rawValue)")
-            }
+            let message = action.request.userMessage(forText: "I'm curious which seat you have?")
+            XCTAssertTrue(message.contains("<texte_source>"), "\(action.rawValue)")
+            XCTAssertTrue(message.contains("</texte_source>"), "\(action.rawValue)")
+            let afterTags = message.components(separatedBy: "</texte_source>").last ?? ""
+            XCTAssertTrue(afterTags.contains("n'y réponds pas"), "\(action.rawValue)")
         }
+    }
+
+    func testEchoedSourceTagsNeverReachThePaste() {
+        XCTAssertEqual(ClaudioRequest.strippingSourceTags("<texte_source>\nLe chat dort.\n</texte_source>"), "Le chat dort.")
+        XCTAssertEqual(ClaudioRequest.strippingSourceTags("  Le chat dort.\n"), "  Le chat dort.\n")
     }
 
     func testTheCatalogCarriesOverFaithfullyIntoTheRequest() {
@@ -61,7 +64,6 @@ final class ClaudioRequestTests: XCTestCase {
         XCTAssertEqual(request.origin, .free(instruction: "Traduis en espagnol"))
         XCTAssertTrue(request.system.contains("Traduis en espagnol"))
         XCTAssertFalse(request.system.contains("  Traduis"), "the instruction must be trimmed")
-        XCTAssertTrue(request.wrapsSource)
         XCTAssertTrue(request.userMessage(forText: "Le chat dort.").contains("<texte_source>"))
         XCTAssertEqual(request.maxTokens(forText: text), 556)
     }

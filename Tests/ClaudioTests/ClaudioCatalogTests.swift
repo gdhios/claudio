@@ -65,8 +65,7 @@ final class ClaudioCatalogTests: XCTestCase {
     /// of transforming it.
     func testPromptAndWrappingStayInSync() {
         for action in ClaudioAction.allCases {
-            let announcesTheTag = action.defaultSystem.contains("<texte_source>")
-            XCTAssertEqual(announcesTheTag, action.request.wrapsSource, action.rawValue)
+            XCTAssertTrue(action.defaultSystem.contains("<texte_source>"), action.rawValue)
         }
     }
 }

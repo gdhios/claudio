@@ -45,8 +45,8 @@ struct PromptsPane: View {
                     AppSettings.setCustomSystemPrompt(nil, for: selectedAction)
                     promptText = selectedAction.defaultSystem
                 }
-                Text(loc("Modifications appliquées immédiatement. Le texte sélectionné est envoyé à part, balisé <texte_source> pour les actions de prompt : ce prompt ne définit que la tâche. Les prompts par défaut sont écrits en français, et demandent à Claude de répondre dans la langue du texte sélectionné.",
-                         en: "Changes take effect immediately. The selected text is sent separately, wrapped in <texte_source> for the prompt actions: this prompt only defines the task. The default prompts are written in French, and ask Claude to answer in the language of the selected text."))
+                Text(loc("Modifications appliquées immédiatement. Le texte sélectionné est envoyé à part, balisé <texte_source> : ce prompt ne définit que la tâche. Les prompts par défaut sont écrits en français, et demandent à Claude de répondre dans la langue du texte sélectionné.",
+                         en: "Changes take effect immediately. The selected text is sent separately, wrapped in <texte_source>: this prompt only defines the task. The default prompts are written in French, and ask Claude to answer in the language of the selected text."))
                     .settingsNote()
             }
         }

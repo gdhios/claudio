@@ -300,7 +300,7 @@ final class CorrectionCoordinator {
         ) { piece in session.appendStreamed(piece) }
         switch outcome {
         case .answered(let result):
-            session.finishStreaming(with: result.text, truncated: result.truncated)
+            session.finishStreaming(with: ClaudioRequest.strippingSourceTags(result.text), truncated: result.truncated)
             // A custom action that succeeds enters the history: its
             // instruction can be relaunched with one gesture from the menu bar.
             if case .free(let instruction) = request.origin {

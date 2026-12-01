@@ -362,7 +362,7 @@ final class DictationCoordinator {
             session.note = pastedWithoutCleanup(error.localizedDescription)
             return nil
         case .answered(let result):
-            let cleaned = DictationCleanup.strippingTranscriptTags(result.text)
+            let cleaned = ClaudioRequest.strippingSourceTags(DictationCleanup.strippingTranscriptTags(result.text))
             guard !cleaned.isEmpty else {
                 session.cleanedText = ""
                 session.note = pastedWithoutCleanup(loc("réponse vide du modèle",
