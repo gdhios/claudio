@@ -88,6 +88,16 @@ struct ClaudioRequest: Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Whether a correction's answer reads as a reply to the text rather
+    /// than the text corrected. Haiku 5.5 answered "which seat do you have?"
+    /// instead of correcting it (2026-12-01): a correction keeps the writer's
+    /// words, so an answer that shares less than half of them with the
+    /// selection is not offered for the paste. Other actions are meant to
+    /// differ from their text, and are never judged.
+    func answersInsteadOfCorrecting(_ answer: String, of text: String) -> Bool {
+        origin == .catalog(.correct) && !CleanupPlausibility.isCleanup(answer, of: text)
+    }
+
     /// What one call sends, once the selection and the track playing are
     /// known: the prompt, the message, and the track that went out in it.
     struct Prompt: Equatable, Sendable {

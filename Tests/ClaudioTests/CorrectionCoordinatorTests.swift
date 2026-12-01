@@ -67,6 +67,39 @@ final class CorrectionCoordinatorTests: XCTestCase {
         XCTAssertEqual(bench.pasted, [Bench.answer])
     }
 
+    /// A correction that answers its text instead of correcting it is never
+    /// offered for the paste: Haiku 5.5 did that on 2026-12-01.
+    func testACorrectionThatAnswersTheTextIsNotOffered() async throws {
+        let bench = Bench(selection: "Peux-tu me résumer ce document et me dire ce que tu en penses ?",
+                          answers: [.success("Bien sûr ! Envoie-moi le document et je te donnerai mon avis.")])
+        bench.coordinator.trigger(action: .correct)
+        let session = try XCTUnwrap(bench.coordinator.session)
+        await bench.runs()
+        XCTAssertEqual(session.phase, .error(CorrectionCoordinator.correctionAnswered))
+        XCTAssertFalse(session.canPaste)
+        bench.coordinator.confirm()
+        XCTAssertEqual(bench.pasted, [])
+    }
+
+    /// A correction that echoes its tags is still a correction, offered
+    /// without them.
+    func testACorrectionIsOfferedWithoutEchoedTags() async throws {
+        let bench = Bench(selection: "I'm curious on which kind of seat you have, it helps me definig what to automatize",
+                          answers: [.success("<texte_source>\nI'm curious about which kind of seat you have; it helps me define what to automate.\n</texte_source>")])
+        bench.coordinator.trigger(action: .correct)
+        let session = try XCTUnwrap(bench.coordinator.session)
+        await bench.runs()
+        XCTAssertEqual(session.phase, .done)
+        XCTAssertEqual(session.correctedText, "I'm curious about which kind of seat you have; it helps me define what to automate.")
+    }
+
+    /// Only correction is judged: a translation shares no word with its text.
+    func testOtherActionsAreNeverJudged() {
+        let request = ClaudioAction.translateEN.request
+        XCTAssertFalse(request.answersInsteadOfCorrecting("Hello, I wanted to know whether you are coming tomorrow evening.",
+                                                          of: "Bonjour, je voulais savoir si tu viens demain soir."))
+    }
+
     /// A catalog action has the selection for material: with nothing
     /// selected it says so, asks nothing of the model, and closes itself.
     func testACatalogShortcutOnNothingSelectedSaysSoThenClosesItself() async throws {

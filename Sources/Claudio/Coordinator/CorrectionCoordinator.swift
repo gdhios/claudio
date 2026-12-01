@@ -300,7 +300,14 @@ final class CorrectionCoordinator {
         ) { piece in session.appendStreamed(piece) }
         switch outcome {
         case .answered(let result):
-            session.finishStreaming(with: ClaudioRequest.strippingSourceTags(result.text), truncated: result.truncated)
+            let answer = ClaudioRequest.strippingSourceTags(result.text)
+            // A correction that answers the text is never offered for the
+            // paste: the selection stays as it was, and the panel says why.
+            if request.answersInsteadOfCorrecting(answer, of: session.originalText) {
+                session.phase = .error(Self.correctionAnswered)
+                return
+            }
+            session.finishStreaming(with: answer, truncated: result.truncated)
             // A custom action that succeeds enters the history: its
             // instruction can be relaunched with one gesture from the menu bar.
             if case .free(let instruction) = request.origin {
@@ -312,6 +319,11 @@ final class CorrectionCoordinator {
             session.phase = .error(error.localizedDescription)
         }
     }
+
+    /// Said in place of a correction that answered its text.
+    static var correctionAnswered: String { loc(
+        "Le modèle a répondu au texte au lieu de le corriger : rien n'a été changé.",
+        en: "The model answered the text instead of correcting it: nothing was changed.") }
 
     /// The track read when the panel opened, for a request that sends one;
     /// `nil` for the others, and when nothing plays or the player didn't
