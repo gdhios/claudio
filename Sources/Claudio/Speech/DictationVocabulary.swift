@@ -6,8 +6,9 @@ import Foundation
 /// format is tested without a microphone or a model.
 ///
 /// One entry per line. A plain line is a term: `Okonoma`. A line with an
-/// arrow, `→` or `->`, is a replacement: `l'a pas compris → Lapacompris`,
-/// whose written side is a term too. Blank lines are skipped and whitespace
+/// arrow is a replacement: `l'a pas compris → Lapacompris`, whose written
+/// side is a term too. The arrow is `→` or anything typed for one: `->`,
+/// `=>`, and the `—>` macOS makes of `-->` as it is typed. Blank lines are skipped and whitespace
 /// trimmed; a line that can't be read — a side left empty, two arrows — is
 /// dropped rather than guessed at, since a guess ends up pasted.
 struct DictationVocabulary: Equatable, Sendable {
@@ -26,13 +27,16 @@ struct DictationVocabulary: Equatable, Sendable {
 
     static let empty = DictationVocabulary(parsing: "")
 
+    /// One arrow, however long its shaft: `-->` is one, not two.
+    private static var arrow: Regex<Substring> { /[→⇒➜]|[-–—=]+>/ }
+
     init(parsing text: String) {
         var terms: [String] = []
         var replacements: [Replacement] = []
         for line in text.split(whereSeparator: \.isNewline) {
             let entry = line.trimmingCharacters(in: .whitespaces)
             guard !entry.isEmpty else { continue }
-            let arrows = entry.ranges(of: "→") + entry.ranges(of: "->")
+            let arrows = entry.ranges(of: Self.arrow)
             switch arrows.count {
             case 0:
                 terms.append(entry)

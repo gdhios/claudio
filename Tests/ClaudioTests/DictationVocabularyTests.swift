@@ -33,6 +33,24 @@ final class DictationVocabularyTests: XCTestCase {
         XCTAssertEqual(vocabulary.terms, ["Claudio", "Okonoma"])
     }
 
+    /// The Settings editor turns `--` into a dash as it is typed: a list
+    /// written `-->` is stored `—>`, and used to be read as one long term
+    /// per line, replacing nothing.
+    func testTheArrowsMacOSRewritesAreAcceptedToo() {
+        for arrow in ["—>", "–>", "-->", "--->", "=>", "==>", "⇒", "➜"] {
+            let vocabulary = DictationVocabulary(parsing: "claude io \(arrow) Claudio")
+            XCTAssertEqual(vocabulary.replacements, [Replacement(heard: "claude io", written: "Claudio")], arrow)
+            XCTAssertEqual(vocabulary.terms, ["Claudio"], arrow)
+        }
+    }
+
+    /// A dash is part of a name until it points somewhere.
+    func testADashAloneIsNoArrow() {
+        let vocabulary = DictationVocabulary(parsing: "Saint-Malo\nOkonoma — Paris")
+        XCTAssertEqual(vocabulary.terms, ["Saint-Malo", "Okonoma — Paris"])
+        XCTAssertTrue(vocabulary.replacements.isEmpty)
+    }
+
     func testBlankLinesAreIgnoredAndWhitespaceIsTrimmed() {
         let vocabulary = DictationVocabulary(parsing: "\n  Okonoma \t\n\n   \n  claude io   →   Claudio  \n")
         XCTAssertEqual(vocabulary.terms, ["Okonoma", "Claudio"])
