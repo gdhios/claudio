@@ -37,7 +37,7 @@ final class DictationVocabularyTests: XCTestCase {
     /// written `-->` is stored `—>`, and used to be read as one long term
     /// per line, replacing nothing.
     func testTheArrowsMacOSRewritesAreAcceptedToo() {
-        for arrow in ["—>", "–>", "-->", "--->", "=>", "==>", "⇒", "➜"] {
+        for arrow in ["—>", "–>", "-->", "--->", "=>", "==>", "⇒", "➜", "➡", "➔", "⟶"] {
             let vocabulary = DictationVocabulary(parsing: "claude io \(arrow) Claudio")
             XCTAssertEqual(vocabulary.replacements, [Replacement(heard: "claude io", written: "Claudio")], arrow)
             XCTAssertEqual(vocabulary.terms, ["Claudio"], arrow)

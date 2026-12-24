@@ -7,7 +7,7 @@ import Foundation
 ///
 /// One entry per line. A plain line is a term: `Okonoma`. A line with an
 /// arrow is a replacement: `l'a pas compris → Lapacompris`, whose written
-/// side is a term too. The arrow is `→` or anything typed for one: `->`,
+/// side is a term too. The arrow is `→` or one of its likes: `->`,
 /// `=>`, and the `—>` macOS makes of `-->` as it is typed. Blank lines are skipped and whitespace
 /// trimmed; a line that can't be read — a side left empty, two arrows — is
 /// dropped rather than guessed at, since a guess ends up pasted.
@@ -28,7 +28,7 @@ struct DictationVocabulary: Equatable, Sendable {
     static let empty = DictationVocabulary(parsing: "")
 
     /// One arrow, however long its shaft: `-->` is one, not two.
-    private static var arrow: Regex<Substring> { /[→⇒➜]|[-–—=]+>/ }
+    private static var arrow: Regex<Substring> { /[→⇒➜➡➔⟶]|[-–—=]+>/ }
 
     init(parsing text: String) {
         var terms: [String] = []

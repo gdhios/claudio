@@ -435,7 +435,7 @@ final class DictationCoordinatorTests: XCTestCase {
     /// The model swapped a name it was given: the paste, the panel and the
     /// history all get the speaker's.
     func testANameTheModelSwappedIsPutBack() async {
-        let bench = DictationBench(events: [.final("je trouve claudio trop lent")],
+        let bench = DictationBench(events: [.final("je trouve Claudio trop lent")],
                                    vocabulary: "Claudio",
                                    answer: .success("Je trouve Claude trop lent."))
         await bench.dictate()

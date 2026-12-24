@@ -2,9 +2,8 @@ import Foundation
 
 /// The speaker's own names, held through the cleanup. The prompt lists them,
 /// and a model still swaps one for a likelier neighbour now and then:
-/// "Claudio" heard right came back "Claude". Whatever the prompt obtains,
-/// a term of the vocabulary that was in the transcript isn't traded for
-/// another word.
+/// "Claudio" heard right came back "Claude". A swap that can't be anything
+/// but that is undone here; where there is a doubt, the model's text stands.
 ///
 /// A pure value, tested without a model. Only the cleanup output goes
 /// through it: a translation or a structured prompt is free to reword.
@@ -14,42 +13,49 @@ enum CleanupNames {
     ///
     /// Both texts are lined up word by word, and only a like-for-like swap is
     /// undone: as many words in as out, every one that went belonging to a
-    /// term. A term that is simply gone stays gone — the speaker may have
-    /// corrected themselves — and nothing else in the text is touched.
+    /// term. Three swaps are the model's to make, and stay:
+    /// - for a word that was said: "à Vetsource demain, non, à Okonoma" is
+    ///   the speaker's own correction, however late it comes;
+    /// - of a word not spelled as the vocabulary has it: "notion" in lower
+    ///   case was heard as the noun, not as the app;
+    /// - for part of a longer term: "Claudio code" is "Claude Code" misheard.
     static func restoring(_ terms: [String], in cleaned: String, from raw: String) -> String {
         let said = CorrectionDiff.tokens(in: raw).filter(isWord)
-        let spelled = spellings(of: terms, in: said)
+        let spelled = positions(of: terms, in: said, exactly: true)
         guard !spelled.isEmpty else { return cleaned }
 
         var tokens = CorrectionDiff.tokens(in: cleaned)
         let places = tokens.indices.filter { isWord(tokens[$0]) }
         let before = said.map(folded)
         let after = places.map { folded(tokens[$0]) }
+        let wasSaid = Set(before)
+        let phrases = terms.filter { CorrectionDiff.tokens(in: $0).filter(isWord).count > 1 }
+        let inPhrase = positions(of: phrases, in: after)
 
         for gap in gaps(from: before, to: after)
-        where gap.removed.count == gap.added.count && gap.removed.allSatisfy({ spelled[$0] != nil }) {
-            for (old, new) in zip(gap.removed, gap.added) {
-                tokens[places[new]] = spelled[old] ?? tokens[places[new]]
-            }
+        where gap.removed.count == gap.added.count
+            && gap.removed.allSatisfy(spelled.contains)
+            && !gap.added.contains(where: { wasSaid.contains(after[$0]) || inPhrase.contains($0) }) {
+            for (old, new) in zip(gap.removed, gap.added) { tokens[places[new]] = said[old] }
         }
         return tokens.joined()
     }
 
-    /// The words of `said` that belong to a term, by position, each as the
-    /// vocabulary spells it.
-    private static func spellings(of terms: [String], in said: [String]) -> [Int: String] {
-        let heard = said.map(folded)
-        var spelled: [Int: String] = [:]
+    /// Where the words of a term stand in `text`, spelled to the letter or
+    /// with case and accents aside. A term left with a single letter once its
+    /// marks are off, "C#" say, would match every "c'" and is passed over.
+    private static func positions(of terms: [String], in text: [String], exactly: Bool = false) -> Set<Int> {
+        var positions = Set<Int>()
         for term in terms {
             let words = CorrectionDiff.tokens(in: term).filter(isWord)
-            guard !words.isEmpty, words.count <= heard.count else { continue }
-            let wanted = words.map(folded)
-            for start in 0...(heard.count - wanted.count)
-            where Array(heard[start..<start + wanted.count]) == wanted {
-                for (offset, word) in words.enumerated() { spelled[start + offset] = word }
+            let wanted = exactly ? words : words.map(folded)
+            guard wanted.joined().count > 1, wanted.count <= text.count else { continue }
+            for start in 0...(text.count - wanted.count)
+            where text[start..<start + wanted.count].elementsEqual(wanted) {
+                positions.formUnion(start..<start + wanted.count)
             }
         }
-        return spelled
+        return positions
     }
 
     /// The places where the two texts part, between the words they share:

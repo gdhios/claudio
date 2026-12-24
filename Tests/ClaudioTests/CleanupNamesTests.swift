@@ -16,9 +16,26 @@ final class CleanupNamesTests: XCTestCase {
                        "Par contre, je trouve Claudio de moins en moins performant.")
     }
 
-    /// Put back as the vocabulary spells it, whatever recognition wrote.
-    func testTheNameComesBackAsTheVocabularySpellsIt() {
-        XCTAssertEqual(restoring(["Claudio"], in: "J'ouvre Claude.", from: "j'ouvre claudio"), "J'ouvre Claudio.")
+    /// A term may be an ordinary word too. Not spelled as the vocabulary has
+    /// it, it was heard as the ordinary one, and the model may fix it.
+    func testAnOrdinaryWordIsNotTakenForAName() {
+        XCTAssertEqual(restoring(["Notion"], in: "Quelques notions de droit.", from: "quelques notion de droit"),
+                       "Quelques notions de droit.")
+        XCTAssertEqual(restoring(["Mars"], in: "Ça marche bien.", from: "ça mars bien"), "Ça marche bien.")
+        XCTAssertEqual(restoring(["Linear"], in: "La progression est linéaire.", from: "la progression est linear"),
+                       "La progression est linéaire.")
+    }
+
+    /// "C#" is the letter C once its mark is off, and French is full of them.
+    func testATermOfOneLetterHoldsNothing() {
+        XCTAssertEqual(restoring(["C#"], in: "Il s'est trompé.", from: "il C'est trompé"), "Il s'est trompé.")
+    }
+
+    /// The model followed the vocabulary to a longer name: its word stands.
+    func testAWordOfALongerNameStands() {
+        XCTAssertEqual(restoring(["Claudio", "Claude Code"], in: "J'ai lancé Claude Code hier.",
+                                 from: "j'ai lancé Claudio code hier"),
+                       "J'ai lancé Claude Code hier.")
     }
 
     func testEveryOccurrenceIsPutBack() {
@@ -43,6 +60,17 @@ final class CleanupNamesTests: XCTestCase {
         XCTAssertEqual(restoring(["Vetsource"], in: "On en parle demain.",
                                  from: "on en parle à Vetsource non demain"),
                        "On en parle demain.")
+    }
+
+    /// The correction may come late, words after the name it takes back: the
+    /// name that replaces it was said, so the swap is the speaker's.
+    func testANameCorrectedLaterStaysOut() {
+        XCTAssertEqual(restoring(["Vetsource", "Okonoma"], in: "Envoie le devis à Okonoma demain matin.",
+                                 from: "envoie le devis à Vetsource demain matin non à Okonoma"),
+                       "Envoie le devis à Okonoma demain matin.")
+        XCTAssertEqual(restoring(["Claudio", "Claude"], in: "Claude est lent.",
+                                 from: "Claudio est lent euh non Claude"),
+                       "Claude est lent.")
     }
 
     /// Only the vocabulary is held: the model may still fix a word misheard.
