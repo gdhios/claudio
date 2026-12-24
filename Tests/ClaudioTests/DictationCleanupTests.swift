@@ -17,6 +17,7 @@ final class DictationCleanupTests: XCTestCase {
         let prompt = DictationCleanup.defaultSystemPrompt
 
         XCTAssertTrue(prompt.contains("Ne reformule jamais"), prompt)
+        XCTAssertTrue(prompt.contains("Un nom propre"), prompt)
         XCTAssertTrue(prompt.contains("N'ajoute rien"), prompt)
         XCTAssertTrue(prompt.contains("markdown"), prompt)
         // Self-corrections: the example is in the prompt, corrected version kept.
@@ -30,6 +31,7 @@ final class DictationCleanupTests: XCTestCase {
         let prompt = DictationCleanup.defaultSystemPrompt
 
         XCTAssertTrue(prompt.contains("Never rephrase"), prompt)
+        XCTAssertTrue(prompt.contains("A proper name"), prompt)
         XCTAssertTrue(prompt.contains("Add nothing"), prompt)
         XCTAssertTrue(prompt.contains("markdown"), prompt)
         XCTAssertTrue(prompt.contains("Tuesday, no, Wednesday"), prompt)

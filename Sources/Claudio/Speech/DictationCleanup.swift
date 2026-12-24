@@ -29,6 +29,9 @@ enum DictationCleanup {
             Règles impératives :
             - Ne reformule jamais : les mots restent ceux du locuteur, à l'exception de ce que les \
             règles ci-dessus retirent.
+            - Un nom propre, une marque ou un mot que tu ne connais pas reste écrit comme dans la \
+            transcription, sauf si un vocabulaire fourni plus bas en donne l'orthographe : ne le \
+            remplace jamais par un nom plus connu qui lui ressemble.
             - N'ajoute rien : ni titre, ni préambule, ni commentaire, ni conclusion, ni information \
             absente de la transcription.
             - Aucune mise en forme markdown : ni gras, ni titres, ni puces, ni blocs de code.
@@ -55,6 +58,9 @@ enum DictationCleanup {
 
             Absolute rules:
             - Never rephrase: the words stay the speaker's, apart from what the rules above remove.
+            - A proper name, a brand or a word you don't know stays as the transcript spells it, \
+            unless a vocabulary given below spells it otherwise: never replace it with a \
+            better-known name that resembles it.
             - Add nothing: no title, no preamble, no comment, no conclusion, no information absent \
             from the transcript.
             - No markdown formatting: no bold, no headings, no bullets, no code blocks.

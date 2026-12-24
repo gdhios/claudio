@@ -432,6 +432,26 @@ final class DictationCoordinatorTests: XCTestCase {
         XCTAssertFalse(sent.contains("l'a pas compris"), sent)
     }
 
+    /// The model swapped a name it was given: the paste, the panel and the
+    /// history all get the speaker's.
+    func testANameTheModelSwappedIsPutBack() async {
+        let bench = DictationBench(events: [.final("je trouve claudio trop lent")],
+                                   vocabulary: "Claudio",
+                                   answer: .success("Je trouve Claude trop lent."))
+        await bench.dictate()
+        XCTAssertEqual(bench.pasted, ["Je trouve Claudio trop lent."])
+        XCTAssertEqual(bench.history.recents.entries.first?.cleaned, "Je trouve Claudio trop lent.")
+    }
+
+    /// Another output rewords by design: its text is pasted as it came.
+    func testNamesAreNotPutBackIntoATranslation() async {
+        let bench = DictationBench(events: [.final("claudio est lent")],
+                                   vocabulary: "Claudio",
+                                   answer: .success("Claude is slow."))
+        await bench.dictate(output: .translateEN)
+        XCTAssertEqual(bench.pasted, ["Claude is slow."])
+    }
+
     /// Read once, on the press, like the language and the model: edited
     /// mid-dictation, the vocabulary waits for the next one, so the engine,
     /// the replacements and the prompt never disagree.

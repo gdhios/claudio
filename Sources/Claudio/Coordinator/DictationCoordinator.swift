@@ -378,8 +378,11 @@ final class DictationCoordinator {
                                                         en: "the model answered instead of cleaning up"))
                 return nil
             }
-            session.cleanedText = cleaned
-            return cleaned
+            // The speaker's names, put back where the model swapped one.
+            let kept = session.output == .cleanup
+                ? CleanupNames.restoring(terms, in: cleaned, from: raw) : cleaned
+            session.cleanedText = kept
+            return kept
         }
     }
 
