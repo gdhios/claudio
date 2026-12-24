@@ -56,6 +56,36 @@ final class SpeechRunTests: XCTestCase {
         XCTAssertEqual(hooks, 0)
     }
 
+    /// A stop can also land once the setup is adopted, before the microphone
+    /// is on: its hook closed something still off. The microphone must not
+    /// come on behind it, and the run still waits for the last word.
+    func testAStopBeforeTheMicrophoneIsOnKeepsItOff() async {
+        let run = SpeechRun(sink: TranscriptSink(AsyncStream.makeStream(of: TranscriptEvent.self).continuation))
+        let microphone = FakeMicrophone()
+        let gate = SpeechGate()
+        _ = run.adopt(teardown: {}, onStop: { microphone.close(); gate.open() })
+        run.requestStop()
+
+        await run.startAudio(microphone, until: gate)
+        XCTAssertFalse(microphone.isOn)
+    }
+
+    /// The same, landing while the microphone is coming on — a Bluetooth one
+    /// takes its time: whatever ends the run then, it is off afterwards.
+    func testAnEndWhileTheMicrophoneComesOnTurnsItOff() async {
+        for end in [SpeechRun.requestStop, SpeechRun.requestCancel] {
+            let run = SpeechRun(sink: TranscriptSink(AsyncStream.makeStream(of: TranscriptEvent.self).continuation))
+            let microphone = FakeMicrophone()
+            let gate = SpeechGate()
+            _ = run.adopt(teardown: { microphone.close(); gate.open() },
+                          onStop: { microphone.close(); gate.open() })
+            microphone.whileStarting = { end(run)() }
+
+            await run.startAudio(microphone, until: gate)
+            XCTAssertFalse(microphone.isOn)
+        }
+    }
+
     /// A recognizer that gives up with an error ends the run as the run
     /// stands: on the words already heard once the key is up — a dictation
     /// is never lost — on nothing after a cancel, whose teardown caused the
@@ -98,4 +128,17 @@ final class SpeechRunTests: XCTestCase {
         }
         return described
     }
+}
+
+/// A microphone that only remembers whether it was left on.
+private final class FakeMicrophone: MicrophoneSwitch {
+    private(set) var isOn = false
+    var whileStarting: () -> Void = {}
+
+    func start() throws {
+        whileStarting()
+        isOn = true
+    }
+
+    func close() { isOn = false }
 }

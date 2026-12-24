@@ -66,8 +66,7 @@ extension SpeechRun {
         case .stopping:
             sink.emitFinal()
         case .cancelled:
-            microphone.close()
-            task.cancel()
+            teardown()
         }
     }
 }

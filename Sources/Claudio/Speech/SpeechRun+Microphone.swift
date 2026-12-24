@@ -1,13 +1,19 @@
 import AVFoundation
 import Foundation
 
+/// All `startAudio` needs of a microphone, so a test can stand one in.
+protocol MicrophoneSwitch {
+    func start() throws
+    func close()
+}
+
 /// The microphone, the same on both recognizer paths: found, tapped, turned
 /// on, closed. Only what is done with each buffer is a path's own.
 extension SpeechRun {
     /// The microphone as a run holds it: the engine whose input it is, and
     /// the format that input speaks. It hears nothing before `start()`, and
     /// `close()` can come any number of times — the stop, then the teardown.
-    struct Microphone {
+    struct Microphone: MicrophoneSwitch {
         let audio: AVAudioEngine
         let input: AVAudioInputNode
         let format: AVAudioFormat
@@ -49,14 +55,23 @@ extension SpeechRun {
     }
 
     /// Turns the microphone on, then waits for the run's last word.
-    func startAudio(_ microphone: Microphone, until gate: SpeechGate) async {
-        do {
-            try microphone.start()
-        } catch {
-            sink.fail(.audioEngine(error.localizedDescription))
-            return
+    ///
+    /// A stop or a cancel can land at any point in here, and closes a
+    /// microphone that may not be on yet: it never comes on after one, and
+    /// is closed again if it was coming on meanwhile.
+    func startAudio(_ microphone: some MicrophoneSwitch, until gate: SpeechGate) async {
+        if !hasEnded {
+            do {
+                try microphone.start()
+            } catch {
+                sink.fail(.audioEngine(error.localizedDescription))
+                return
+            }
+            if hasEnded { microphone.close() }
         }
         if isCancelled { return }
         await gate.wait()
     }
+
+    private var hasEnded: Bool { isCancelled || isStopping }
 }
