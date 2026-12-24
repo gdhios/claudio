@@ -899,6 +899,22 @@ final class DictationCoordinatorTests: XCTestCase {
         XCTAssertTrue(bench.history.recents.entries.isEmpty)
     }
 
+    /// A Mac too busy to have started listening when the key comes up: the
+    /// engine was already told to stop, and must not start behind that.
+    func testAReleaseBeforeTheEngineStartsKeepsItOff() async throws {
+        let bench = Bench()
+        bench.coordinator.keyDown(language: .frFR)
+        let session = try XCTUnwrap(bench.coordinator.session)
+
+        bench.hold(for: 1)
+        bench.coordinator.keyUp()
+        await bench.coordinator.cycle?.value
+
+        XCTAssertEqual(bench.engine.starts, 0)
+        XCTAssertEqual(session.phase, .empty)
+        XCTAssertTrue(bench.pasted.isEmpty)
+    }
+
     /// The engine gives up (no microphone, language not installed): its own
     /// message is shown, and the panel stays on it — long enough to be read.
     func testAnEngineFailureShowsItsMessage() async throws {

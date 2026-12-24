@@ -236,6 +236,9 @@ final class DictationCoordinator {
         // Cancelled between the press and the first turn of the loop: the
         // microphone must not even open.
         guard self.session === session else { return }
+        // Released before it too, on a Mac that was busy: nothing was heard,
+        // and an engine started now would never be told to stop.
+        guard session.phase == .listening else { return await finish(session: session) }
 
         for await event in engine.start(locale: session.language.locale,
                                         contextualStrings: session.vocabulary.terms) {
