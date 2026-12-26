@@ -280,8 +280,8 @@ final class CorrectionCoordinator {
             // "Raw" means "no cleanup pass" and only dictation offers it: a
             // transform has nothing to answer with. Only a hand-edited
             // setting can land here.
-            session.phase = .error(loc("« Brut » ne s'applique qu'à la dictée : choisis un modèle pour cette action.",
-                                       en: "“Raw” only applies to dictation: pick a model for this action."))
+            session.phase = .error(loc("« Tel que dit » ne s'applique qu'à la dictée : choisis un modèle pour cette action.",
+                                       en: "“As said” only applies to dictation: pick a model for this action."))
             return
         }
         // The player's answer, if this request sends one — back long ago

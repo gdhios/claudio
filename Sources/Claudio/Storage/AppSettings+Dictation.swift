@@ -49,7 +49,7 @@ extension AppSettings {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: dictationPrimaryLanguageKey) }
     }
 
-    /// Language of the "Dictate in the other language" shortcut.
+    /// Language of the second dictation shortcut.
     static var dictationSecondaryLanguage: DictationLanguage {
         get { UserDefaults.standard.choice(dictationSecondaryLanguageKey, default: .enUS) }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: dictationSecondaryLanguageKey) }

@@ -67,7 +67,7 @@ struct ShortcutsPane: View {
                 .id(Self.dictationRows)
                 .disabled(!dictationEnabled)
                 ShortcutRow(symbol: "globe", tint: SettingsSection.dictation.color,
-                            title: loc("Dicter dans l'autre langue", en: "Dictate in the other language")) {
+                            title: loc("Dicter, second raccourci", en: "Dictate, second shortcut")) {
                     DictationShortcutField(shortcut: .dictateOtherLanguage)
                 }
                 .disabled(!dictationEnabled)

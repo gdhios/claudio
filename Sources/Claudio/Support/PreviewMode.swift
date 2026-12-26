@@ -190,7 +190,9 @@ final class PreviewDelegate: NSObject, NSApplicationDelegate {
     /// renders the same screen on every machine, including one where nothing
     /// is listening.
     private func showDictationPreview() {
-        let session = DictationSession(language: .frFR, model: .claude(.haiku45))
+        // Pasted as said, the default, unless a model is at work.
+        let session = DictationSession(language: .frFR,
+                                       model: mode == "panel-dictation-cleaning" ? .claude(.haiku45) : .raw)
         switch mode {
         case "panel-dictation-cleaning":
             session.transcript = PreviewSamples.spokenText

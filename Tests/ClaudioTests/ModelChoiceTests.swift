@@ -38,8 +38,8 @@ final class ModelChoiceTests: XCTestCase {
         XCTAssertEqual(ModelChoice.ollama(model: "llama3.2").costHint, "Gratuit (local)")
         XCTAssertEqual(ModelChoice.claude(.haiku45).costHint, ClaudioModel.haiku45.costHint)
         XCTAssertEqual(ModelChoice.raw.costHint, "Aucun modèle")
-        XCTAssertEqual(ModelChoice.raw.displayName, "Brut")
-        XCTAssertEqual(ModelChoice.raw.shortName, "Brut")
+        XCTAssertEqual(ModelChoice.raw.displayName, "Tel que dit")
+        XCTAssertEqual(ModelChoice.raw.shortName, "Tel que dit")
     }
 
     // MARK: - Settings encoding

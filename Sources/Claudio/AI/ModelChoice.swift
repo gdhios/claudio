@@ -27,7 +27,7 @@ enum ModelChoice: Sendable, Hashable {
         switch self {
         case .claude(let model): model.displayName
         case .ollama(let name): name
-        case .raw: loc("Brut", en: "Raw")
+        case .raw: loc("Tel que dit", en: "As said")
         }
     }
 
@@ -36,7 +36,7 @@ enum ModelChoice: Sendable, Hashable {
         switch self {
         case .claude(let model): model.shortName
         case .ollama(let name): name
-        case .raw: loc("Brut", en: "Raw")
+        case .raw: loc("Tel que dit", en: "As said")
         }
     }
 
