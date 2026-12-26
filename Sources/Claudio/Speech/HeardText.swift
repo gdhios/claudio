@@ -15,10 +15,11 @@ enum HeardText {
 
     /// English, when that is clearly what was said whatever the dictation was
     /// started in: Parakeet writes the language it hears, and "individually"
-    /// is no misspelling because French doesn't have it.
+    /// is no misspelling because French doesn't have it. One word alone is
+    /// never clear: what a name reads as changes from one macOS to the next.
     static func spokenLanguage(of text: String, startedIn language: DictationLanguage) -> DictationLanguage {
         let started = NLLanguage(String(language.rawValue.prefix(2)))
-        guard started != .english else { return language }
+        guard started != .english, text.split(whereSeparator: \.isWhitespace).count > 1 else { return language }
         let recognizer = NLLanguageRecognizer()
         recognizer.languageConstraints = [started, .english]
         recognizer.processString(text)

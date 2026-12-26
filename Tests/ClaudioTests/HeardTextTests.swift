@@ -56,7 +56,7 @@ final class HeardTextTests: XCTestCase {
     }
 
     func testTheLanguageSpokenIsTheOneStartedUnlessClearlyEnglish() {
-        for text in ["On se voit demain matin.", "Le meeting avec la team US est décalé.", "Twilit", ""] {
+        for text in ["On se voit demain matin.", "Le meeting avec la team US est décalé.", "Twilit", "Individually.", ""] {
             XCTAssertEqual(HeardText.spokenLanguage(of: text, startedIn: .frFR), .frFR, text)
         }
         XCTAssertEqual(HeardText.spokenLanguage(of: "Oh yes, okay, no problem.", startedIn: .frFR), .enUS)
