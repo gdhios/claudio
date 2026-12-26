@@ -40,8 +40,33 @@ final class AppSettingsDictationTests: XCTestCase {
         XCTAssertEqual(AppSettings.dictationSecondaryLanguage, .enUS)
         XCTAssertEqual(ModelSlot.dictation.current(), .claude(.haiku45))
         XCTAssertNil(AppSettings.dictationSystemPrompt)
-        XCTAssertEqual(AppSettings.dictationOutput, .cleanup)
-        XCTAssertEqual(AppSettings.dictationSecondaryOutput, .cleanup)
+        XCTAssertEqual(AppSettings.dictationOutput, .asSaid)
+        XCTAssertEqual(AppSettings.dictationSecondaryOutput, .asSaid)
+    }
+
+    /// "Raw" was picked among the models and silenced both outputs: it is
+    /// what they become, once, and the model goes back to its default.
+    func testARawModelBecomesTheOutputOfBothShortcuts() {
+        UserDefaults.standard.set("raw", forKey: "dictationModel")
+        AppSettings.dictationSecondaryOutput = .cleanup
+        XCTAssertEqual(ModelSlot.dictation.current(), .claude(.haiku45))
+
+        AppSettings.turnRawModelIntoOutput()
+        XCTAssertEqual(AppSettings.dictationOutput, .asSaid)
+        XCTAssertEqual(AppSettings.dictationSecondaryOutput, .asSaid)
+        XCTAssertNil(UserDefaults.standard.string(forKey: "dictationModel"))
+
+        AppSettings.dictationSecondaryOutput = .translateEN
+        AppSettings.turnRawModelIntoOutput()
+        XCTAssertEqual(AppSettings.dictationSecondaryOutput, .translateEN, "once only")
+    }
+
+    /// A Stream Deck key's plain "Dictate" travels as a cleanup.
+    func testAStreamDeckKeyDictatesAsItsShortcutDoes() {
+        XCTAssertEqual(DictationShortcut.dictate.output(forKeyAsking: .cleanup), .asSaid)
+        XCTAssertEqual(DictationShortcut.dictate.output(forKeyAsking: .translateEN), .translateEN)
+        AppSettings.dictationOutput = .cleanup
+        XCTAssertEqual(DictationShortcut.dictate.output(forKeyAsking: .cleanup), .cleanup)
     }
 
     func testTheLanguagesReadBackUnderTheirOwnKeys() {
@@ -64,16 +89,11 @@ final class AppSettingsDictationTests: XCTestCase {
         XCTAssertEqual(AppSettings.dictationSecondaryLanguage, .enUS)
     }
 
-    /// The cleanup model is stored the same way as an action's: prefixed
-    /// storage value, "raw" included, which only dictation can pick.
-    func testTheModelReadsBackIncludingRaw() {
+    /// The model is stored the same way as an action's: prefixed storage value.
+    func testTheModelReadsBack() {
         ModelSlot.dictation.set(.ollama(model: "qwen3.5:4b"))
         XCTAssertEqual(UserDefaults.standard.string(forKey: "dictationModel"), "ollama:qwen3.5:4b")
         XCTAssertEqual(ModelSlot.dictation.current(), .ollama(model: "qwen3.5:4b"))
-
-        ModelSlot.dictation.set(.raw)
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "dictationModel"), "raw")
-        XCTAssertEqual(ModelSlot.dictation.current(), .raw)
 
         // Unreadable value: back to the default rather than no model at all.
         UserDefaults.standard.set("openrouter:mixtral", forKey: "dictationModel")
@@ -148,8 +168,8 @@ final class AppSettingsDictationTests: XCTestCase {
         UserDefaults.standard.set("summarise", forKey: "dictationOutput")
         UserDefaults.standard.set("", forKey: "dictationSecondaryOutput")
 
-        XCTAssertEqual(AppSettings.dictationOutput, .cleanup)
-        XCTAssertEqual(AppSettings.dictationSecondaryOutput, .cleanup)
+        XCTAssertEqual(AppSettings.dictationOutput, .asSaid)
+        XCTAssertEqual(AppSettings.dictationSecondaryOutput, .asSaid)
     }
 
     /// Erasing every line leaves no key behind, like a blank prompt.

@@ -67,6 +67,18 @@ final class CorrectionCoordinatorTests: XCTestCase {
         XCTAssertEqual(bench.pasted, [Bench.answer])
     }
 
+    /// The cursor was in no field — a page selected to be read, say: the
+    /// result is on the clipboard, and a pill says so.
+    func testAResultNoFieldTookIsAnnouncedAsReady() async throws {
+        let bench = Bench(selection: "Bonjour, je voulait savoir")
+        bench.pasteOutcome = .ready
+        bench.coordinator.trigger(action: .correct)
+        await bench.runs()
+        bench.coordinator.confirm()
+        await bench.settle { !bench.toasts.isEmpty }
+        XCTAssertEqual(bench.toasts, [.textReady])
+    }
+
     /// A correction that answers its text instead of correcting it is never
     /// offered for the paste: Haiku 5.5 did that on 2026-12-01.
     func testACorrectionThatAnswersTheTextIsNotOffered() async throws {
@@ -421,6 +433,11 @@ private final class Bench: AsyncWaiting {
     private(set) var clientRequests: [ModelChoice] = []
     /// Every text handed to the paste, in order.
     private(set) var pasted: [String] = []
+    /// What the next paste comes to: taken by a field, unless a test says no
+    /// field had the cursor.
+    var pasteOutcome = PasteOutcome.taken
+    /// Every toast shown under the menu bar, in order.
+    private(set) var toasts: [ToastMessage] = []
     /// The custom instructions remembered, in a store nobody else reads.
     let history: TransformHistory
 
@@ -445,7 +462,9 @@ private final class Bench: AsyncWaiting {
                 capture: { PasteTarget() },
                 paste: { [weak self] text, _ in
                     self?.pasted.append(text)
-                }
+                    return self?.pasteOutcome ?? .taken
+                },
+                copy: { _ in }
             ),
             selection: { [weak self] in
                 self?.captures += 1
@@ -466,7 +485,8 @@ private final class Bench: AsyncWaiting {
                 return nil
             },
             galette: galette.service,
-            history: history
+            history: history,
+            notify: { [weak self] in self?.toasts.append($0) }
         )
     }
 

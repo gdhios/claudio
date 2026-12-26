@@ -10,8 +10,8 @@ enum ModelSlot: Hashable, Sendable {
     /// The custom action and the spoken instruction, with or without a
     /// selection: one request factory, one model.
     case freeAction
-    /// The pass that punctuates a dictation. The only slot that may name no
-    /// model at all ("Raw").
+    /// What a dictation asks a model: the cleanup, the translation, the
+    /// prompt. Pasted as said, it asks none.
     case dictation
     /// The notes under the track playing.
     case listening
@@ -37,7 +37,7 @@ enum ModelSlot: Hashable, Sendable {
         switch self {
         case .action(let action): action.menuTitle
         case .freeAction: loc("Action libre et instruction vocale", en: "Custom action and spoken instruction")
-        case .dictation: loc("Dictée : nettoyage", en: "Dictation: cleanup")
+        case .dictation: loc("Dictée : nettoyer, traduire, structurer", en: "Dictation: clean up, translate, structure")
         case .listening: ListeningSession.menuTitle
         case .essay: loc("Texte long « En savoir plus »", en: "Long text “Tell me more”")
         }
@@ -55,15 +55,12 @@ enum ModelSlot: Hashable, Sendable {
         }
     }
 
-    /// Whether "Raw" is a valid choice: only dictation has something to do
-    /// without a model.
-    var allowsRaw: Bool { self == .dictation }
-
-    /// The setting, or the default when there is none or it can't be read
-    /// (written by another version).
+    /// The setting, or the default when there is none, it can't be read
+    /// (written by another version), or it names no model.
     func current(in defaults: UserDefaults = .standard) -> ModelChoice {
-        defaults.string(forKey: storageKey)
-            .flatMap(ModelChoice.init(storageValue:)) ?? defaultChoice
+        guard let stored = defaults.string(forKey: storageKey).flatMap(ModelChoice.init(storageValue:)),
+              stored != .raw else { return defaultChoice }
+        return stored
     }
 
     /// Writes the choice; the default removes the key instead.

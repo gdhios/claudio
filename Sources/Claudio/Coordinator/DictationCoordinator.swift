@@ -15,6 +15,11 @@ final class DictationCoordinator {
     /// microphone stays open without it until the next press.
     static let shortPressThreshold: TimeInterval = 0.3
 
+    /// A lone key down longer than this, even with no word heard yet, is
+    /// somebody speaking rather than reaching for a combination's second key:
+    /// the engine takes over a second to show its first word.
+    static let combinationThreshold: TimeInterval = 1
+
     /// How long a dictation locked by a tap listens before finishing by
     /// itself, as the next press would have. A tap nobody follows up would
     /// otherwise keep the microphone open, and the music paused, for as long
@@ -41,6 +46,10 @@ final class DictationCoordinator {
     /// `longestLockedDictation`, unless a test can't wait five minutes.
     private let lockedLimit: Duration
     private let now: @MainActor () -> Date
+    /// Says a text is on the clipboard.
+    private let notify: @MainActor (ToastMessage) -> Void
+    /// Whether a language doesn't have a word (`HeardText`).
+    private let isUnknown: @MainActor (String, DictationLanguage) -> Bool
 
     private var panel: ResultPanel?
     private var target: PasteTarget?
@@ -92,9 +101,11 @@ final class DictationCoordinator {
          pauser: MediaPauser = MediaPauser(),
          pausesMedia: @escaping @MainActor () -> Bool = { AppSettings.dictationPausesMedia },
          isEnabled: @escaping @MainActor () -> Bool = { AppSettings.dictationEnabled() },
+         notify: @escaping @MainActor (ToastMessage) -> Void = { Toast.shared.show($0, for: .seconds(3)) },
          durations: PanelMessageDurations = .standard,
          lockedLimit: Duration = DictationCoordinator.longestLockedDictation,
-         now: @escaping @MainActor () -> Date = Date.init) {
+         now: @escaping @MainActor () -> Date = Date.init,
+         isUnknown: @escaping @MainActor (String, DictationLanguage) -> Bool = HeardText.isMisspelled) {
         self.engine = engine
         self.model = model
         self.vocabulary = vocabulary
@@ -106,9 +117,11 @@ final class DictationCoordinator {
         self.pauser = pauser
         self.pausesMedia = pausesMedia
         self.isEnabled = isEnabled
+        self.notify = notify
         self.durations = durations
         self.lockedLimit = lockedLimit
         self.now = now
+        self.isUnknown = isUnknown
     }
 
     // MARK: - The gesture
@@ -133,7 +146,9 @@ final class DictationCoordinator {
             finishListening(session)
             return
         }
-        dismiss()  // idempotent: a press during a cycle starts a fresh one
+        // A press during a cycle starts a fresh one. The dictation it cuts
+        // short, often one still being cleaned up, is ready to paste.
+        interrupt()
 
         // Same gate as a correction: without Accessibility nothing can be
         // pasted, so there is no point listening.
@@ -160,7 +175,8 @@ final class DictationCoordinator {
         // into is still the frontmost one.
         target = pasting.capture()
 
-        let session = DictationSession(language: language, model: model(), output: output,
+        let session = DictationSession(language: language, model: output.asksAModel ? model() : .raw,
+                                       output: output,
                                        vocabulary: vocabulary())
         self.session = session
         panel = makePanel(session, self)
@@ -183,14 +199,48 @@ final class DictationCoordinator {
             lock(session)
             return
         }
+        // Another app came forward under the held key — a click in its text,
+        // while speaking: the words go where the cursor was just put.
+        let now = pasting.capture()
+        if let app = now.app, app.processIdentifier != target?.app?.processIdentifier { target = now }
         finishListening(session)
     }
 
     /// Esc, at any phase: the microphone is cancelled, the cycle dropped,
-    /// nothing pasted. Nothing was written to the clipboard either — only
-    /// the paste writes it, and it never ran. What was heard is kept in the
+    /// nothing pasted, and the clipboard left alone. What was heard is kept in the
     /// history all the same: Esc means "don't paste", not "forget".
     func escape() { dismiss() }
+
+    /// Something else took over — a press starting another dictation, a panel
+    /// of Claudio's opening, the engine giving up — before the text was
+    /// pasted. Unlike Esc nobody asked for it, so what was heard is left on
+    /// the clipboard, and a pill says so.
+    func interrupt() {
+        if let session { leaveReady(session) }
+        dismiss()
+    }
+
+    /// Puts what a cycle under way has heard on the clipboard. Nothing for a
+    /// dictation that already ended, nor for a silence.
+    private func leaveReady(_ session: DictationSession) {
+        guard [.listening, .finishing, .cleaning].contains(session.phase) else { return }
+        let heard = session.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !heard.isEmpty else { return }
+        // Being cleaned up, the replacements are in already.
+        pasting.copy(session.phase == .cleaning ? heard : tidied(heard, session))
+        notify(.dictationReady)
+    }
+
+    /// Whether the key held is a dictation for certain, no longer maybe the
+    /// start of a combination: words were heard, or it has been down longer
+    /// than anyone takes to reach the second key. A key or a click then
+    /// comes while speaking — to put the cursor somewhere, say — and the
+    /// dictation carries on.
+    var isSpokenTo: Bool {
+        guard let session, session.phase == .listening else { return false }
+        return !session.transcript.isEmpty
+            || now().timeIntervalSince(pressedAt) >= Self.combinationThreshold
+    }
 
     /// A lone modifier key held to dictate turned out to be the start of a
     /// combination: a key, another modifier or a click came while it was
@@ -249,9 +299,10 @@ final class DictationCoordinator {
             case .level(let level):
                 session.levels = session.levels.adding(level)
             case .failed(let error):
-                // The message is read, not acted on: nothing was heard, so
-                // the panel says why and closes itself like an empty one.
+                // The message is read, not acted on: the panel says why and
+                // closes itself. What was heard until then is ready to paste.
                 keepWhatWasHeard(session)
+                leaveReady(session)
                 session.fail(with: error)
                 // The panel stays up to be read; the music doesn't wait for it.
                 pauser.resume()
@@ -281,9 +332,9 @@ final class DictationCoordinator {
             return
         }
         // The speaker's own spellings, before anything else reads the text:
-        // the model cleans up what they wrote, Raw pastes it, and it is the
-        // raw text the history keeps.
-        let raw = session.vocabulary.applyingReplacements(to: heard)
+        // the model reads what they wrote, or it is pasted, and it is what
+        // the history keeps.
+        let raw = tidied(heard, session)
         session.transcript = raw
 
         // Written down before the model is asked anything. Closing the panel
@@ -316,9 +367,11 @@ final class DictationCoordinator {
         // Nowhere to paste: Claudio itself was frontmost when the key went
         // down — the cursor in its own prompt editor, say. The keystroke
         // isn't sent at all, since it would land in whatever has focus now:
-        // the panel keeps the text instead, with Copy as the way out.
+        // the panel keeps the text instead, and so does the clipboard.
         guard let target, target.app != nil else {
             session.phase = .done
+            pasting.copy(cleaned ?? raw)
+            notify(.dictationReady)
             return
         }
 
@@ -330,8 +383,8 @@ final class DictationCoordinator {
         dismiss()
         // In a task of its own, because `dismiss()` cancelled this one and a
         // cancelled task turns the paste's activation delay into no delay.
-        await Task { [weak self] in
-            await self?.pasting.paste(text, target)
+        await Task { [pasting, notify] in
+            if await pasting.paste(text, target) == .ready { notify(.dictationReady) }
         }.value
     }
 
@@ -389,10 +442,14 @@ final class DictationCoordinator {
         }
     }
 
+    private func tidied(_ heard: String, _ session: DictationSession) -> String {
+        HeardText.tidied(heard, language: session.language, vocabulary: session.vocabulary, isUnknown: isUnknown)
+    }
+
     /// Writes what was heard into the history, once per dictation, without
     /// pasting it. Every end goes through here: the transcript finished, and
     /// every way a dictation stops before that — Esc, the close button, a
-    /// click under a held ⌥, a new press, the engine giving up. The words on
+    /// combination under a held ⌥, a new press, the engine giving up. The words on
     /// screen were said; "Recent dictations" is where they wait.
     /// `raw` is the transcript once the replacements are applied, when the
     /// caller has it already; otherwise they are applied here, once.
@@ -404,7 +461,7 @@ final class DictationCoordinator {
         guard !heard.isEmpty else { return nil }
         let date = now()
         recordedAt = date
-        history.record(raw: raw ?? session.vocabulary.applyingReplacements(to: heard),
+        history.record(raw: raw ?? tidied(heard, session),
                        cleaned: nil, language: session.language, at: date)
         return date
     }

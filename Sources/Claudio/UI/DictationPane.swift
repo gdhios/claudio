@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// The Dictation tab: the two languages the shortcuts listen in, what each
-/// turns what is said into, the words they must get right, the model that
-/// tidies the transcript up, the prompt it is given, and the dictations
+/// The Dictation tab: for each shortcut, the language it listens in and what
+/// it pastes; the engine that listens, the words it must get right, the
+/// model and the prompt of the outputs that ask one, and the dictations
 /// already made. Split out of `SettingsView` like the other panes, because
 /// this one carries a list.
 struct DictationPane: View {
@@ -15,7 +15,7 @@ struct DictationPane: View {
     @State private var secondaryLanguage = PreviewRun.isActive
         ? DictationLanguage.enUS : AppSettings.dictationSecondaryLanguage
     @State private var output = PreviewRun.isActive
-        ? DictationOutput.cleanup : AppSettings.dictationOutput
+        ? DictationOutput.asSaid : AppSettings.dictationOutput
     // The preview shows the other shortcut translating: it is what the
     // choice is for, and a screen of three identical pickers shows nothing.
     @State private var secondaryOutput = PreviewRun.isActive
@@ -23,6 +23,10 @@ struct DictationPane: View {
     @State private var model = PreviewRun.isActive
         ? ModelSlot.dictation.defaultChoice : ModelSlot.dictation.current()
     @State private var pausesMedia = PreviewRun.isActive ? true : AppSettings.dictationPausesMedia
+    // The preview shows the engine that has something to say under it.
+    @State private var engine = PreviewRun.isActive
+        ? DictationEngineChoice.parakeet : AppSettings.dictationEngine
+    @ObservedObject private var parakeet = ParakeetStatus.shared
     @State private var vocabularyText = PreviewRun.isActive
         ? DictationPane.frozenVocabulary : AppSettings.dictationVocabulary
     @State private var promptText = PreviewRun.isActive
@@ -37,8 +41,9 @@ struct DictationPane: View {
 
     var body: some View {
         Form {
-            languages
-            outputs
+            mainShortcut
+            otherShortcut
+            recognition
             vocabulary
             whileDictating
             cleanupModel
@@ -49,66 +54,73 @@ struct DictationPane: View {
         .task { await load() }
     }
 
-    // MARK: - Languages
+    // MARK: - The two shortcuts
 
-    private var languages: some View {
+    private var mainShortcut: some View {
         Section {
-            languagePicker(loc("Langue principale", en: "Primary language"), selection: $primaryLanguage)
+            languagePicker(selection: $primaryLanguage)
                 .onChange(of: primaryLanguage) { AppSettings.dictationPrimaryLanguage = primaryLanguage }
-
-            languagePicker(loc("Autre langue", en: "Other language"), selection: $secondaryLanguage)
-                .onChange(of: secondaryLanguage) { AppSettings.dictationSecondaryLanguage = secondaryLanguage }
+            outputPicker(selection: $output)
+                .onChange(of: output) { AppSettings.dictationOutput = output }
         } header: {
-            Text(loc("Langues", en: "Languages"))
+            Text(loc("Raccourci principal", en: "Main shortcut"))
         } footer: {
-            Text(loc("Maintiens le raccourci de dictée et parle : au relâchement, le texte se colle là où était le curseur. Tapé une fois, il écoute jusqu'au prochain appui. Le second raccourci écoute dans l'autre langue. Les deux se règlent dans l'onglet Raccourcis. La langue n'est jamais devinée, et son modèle doit être installé sur le Mac (Réglages Système → Clavier → Dictée).",
-                     en: "Hold the dictation shortcut and speak: on release, the text lands where the cursor was. Tapped once, it listens until the next press. The second shortcut listens in the other language. Both are set in the Shortcuts tab. The language is never guessed, and its model has to be installed on this Mac (System Settings → Keyboard → Dictation)."))
+            Text(loc("Maintiens le raccourci et parle : au relâchement, le texte se colle là où est le curseur. Tapé une fois, il écoute jusqu'au prochain appui. « Coller tel que dit » ne demande ni clé API ni modèle : les noms de ton vocabulaire sont remis, les « euh » retirés, et c'est collé.",
+                     en: "Hold the shortcut and speak: on release, the text lands where the cursor is. Tapped once, it listens until the next press. “Paste as said” needs no API key and no model: the names in your vocabulary are spelled your way, the “uh”s dropped, and it is pasted."))
                 .settingsNote()
         }
     }
 
-    private func languagePicker(_ title: String, selection: Binding<DictationLanguage>) -> some View {
-        Picker(title, selection: selection) {
+    private var otherShortcut: some View {
+        Section {
+            languagePicker(selection: $secondaryLanguage)
+                .onChange(of: secondaryLanguage) { AppSettings.dictationSecondaryLanguage = secondaryLanguage }
+            outputPicker(selection: $secondaryOutput)
+                .onChange(of: secondaryOutput) { AppSettings.dictationSecondaryOutput = secondaryOutput }
+        } header: {
+            Text(loc("Second raccourci", en: "Second shortcut"))
+        } footer: {
+            Text(loc("Pour une autre langue ou un autre résultat : parler français et coller de l'anglais, par exemple. Les deux touches se règlent dans l'onglet Raccourcis.",
+                     en: "For another language or another result: speak French and paste English, say. Both keys are set in the Shortcuts tab."))
+                .settingsNote()
+        }
+    }
+
+    private func outputPicker(selection: Binding<DictationOutput>) -> some View {
+        Picker(loc("Résultat", en: "Result"), selection: selection) {
+            ForEach(DictationOutput.allCases, id: \.self) { choice in
+                Text(choice.title).tag(choice)
+            }
+        }
+    }
+
+    private func languagePicker(selection: Binding<DictationLanguage>) -> some View {
+        Picker(loc("Langue", en: "Language"), selection: selection) {
             ForEach(DictationLanguage.allCases, id: \.self) { language in
                 Text(language.displayName).tag(language)
             }
         }
     }
 
-    // MARK: - What the dictation becomes
+    // MARK: - Speech recognition
 
-    /// One choice per shortcut, next to the languages they go with: dictate
-    /// in French on one, paste corrected English from it, and keep the other
-    /// for plain cleanup. Greyed out under "Raw", which has no model to ask.
-    private var outputs: some View {
+    private var recognition: some View {
         Section {
-            outputPicker(loc("Raccourci principal", en: "Main shortcut"), selection: $output)
-                .onChange(of: output) { AppSettings.dictationOutput = output }
-
-            outputPicker(loc("Raccourci de l'autre langue", en: "Other-language shortcut"),
-                         selection: $secondaryOutput)
-                .onChange(of: secondaryOutput) { AppSettings.dictationSecondaryOutput = secondaryOutput }
+            Picker(loc("Moteur", en: "Engine"), selection: $engine) {
+                ForEach(DictationEngineChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .onChange(of: engine) {
+                AppSettings.dictationEngine = engine
+                parakeet.follow()
+            }
+            if engine == .parakeet { ParakeetRow(status: parakeet) }
         } header: {
-            Text(loc("Sortie", en: "Output"))
+            Text(loc("Reconnaissance vocale", en: "Speech recognition"))
         } footer: {
-            // Said plainly rather than quietly ignored: under "Raw" nothing
-            // here happens, and the pickers above are greyed out to match.
-            Text(model == .raw
-                 ? loc("Sans effet tant que le modèle de nettoyage est « Brut » : la dictée est collée telle qu'elle a été entendue.",
-                       en: "No effect while the cleanup model is “Raw”: the dictation is pasted exactly as it was heard.")
-                 : loc("Chaque raccourci décide de ce que sa dictée devient : mise au propre, traduite en anglais, ou tournée en prompt — en un seul appel au modèle.",
-                       en: "Each shortcut decides what its dictation becomes: cleaned up, translated to English, or turned into a prompt — in a single model call."))
+            Text(loc("Les deux écoutent sur ce Mac : ta voix n'en sort pas. Parakeet ponctue mieux, suit ton vocabulaire et reconnaît seul la langue que tu parles ; il se télécharge une fois (600 Mo). Apple écoute la langue choisie plus haut, à installer dans Réglages Système → Clavier → Dictée.",
+                     en: "Both listen on this Mac: your voice never leaves it. Parakeet punctuates better, follows your vocabulary and recognizes the language you speak by itself; it is downloaded once (600 MB). Apple listens in the language picked above, to install in System Settings → Keyboard → Dictation."))
                 .settingsNote()
         }
-    }
-
-    private func outputPicker(_ title: String, selection: Binding<DictationOutput>) -> some View {
-        Picker(title, selection: selection) {
-            ForEach(DictationOutput.allCases, id: \.self) { choice in
-                Text(choice.title).tag(choice)
-            }
-        }
-        .disabled(model == .raw)
     }
 
     // MARK: - Vocabulary
@@ -150,18 +162,21 @@ struct DictationPane: View {
     // MARK: - Cleanup model
 
     private var cleanupModel: some View {
-        Section(loc("Modèle de nettoyage", en: "Cleanup model")) {
-            ModelPicker(loc("Modèle", en: "Model"), selection: $model,
-                        localModels: localModels, allowsRaw: true)
+        Section(loc("Modèle pour nettoyer, traduire ou structurer", en: "Model to clean up, translate or structure")) {
+            ModelPicker(loc("Modèle", en: "Model"), selection: $model, localModels: localModels)
                 .onChange(of: model) { ModelSlot.dictation.set(model) }
 
-            Text("\(model.costHint). \(model == .raw ? loc("La transcription est collée telle qu'elle a été entendue : sans ponctuation, avec les hésitations.", en: "The transcript is pasted exactly as it was heard: no punctuation, hesitations and all.") : loc("Le modèle ponctue la transcription et retire les hésitations, sans jamais reformuler. S'il échoue, le brut est collé quand même.", en: "The model punctuates the transcript and drops the hesitations, never rephrasing. If it fails, the raw text is pasted anyway."))")
+            Text(cleanupModelNote)
                 .settingsNote()
 
             if localModels.isEmpty {
                 NoLocalModelHint()
             }
         }
+    }
+
+    private var cleanupModelNote: String {
+        "\(model.costHint). \(loc("Ne sert à rien quand le texte est collé tel que dit. S'il échoue, le texte est collé tel que dit.", en: "Not used when the text is pasted as said. If it fails, the text is pasted as said."))"
     }
 
     // MARK: - Cleanup prompt
@@ -180,8 +195,8 @@ struct DictationPane: View {
                 AppSettings.dictationSystemPrompt = nil
                 promptText = DictationCleanup.defaultSystemPrompt
             }
-            Text(loc("Envoyé au modèle avec la transcription. Sans effet si le modèle est « Brut ».",
-                     en: "Sent to the model along with the transcript. Has no effect when the model is “Raw”."))
+            Text(loc("Envoyé au modèle avec la transcription quand le résultat est « Nettoyer ».",
+                     en: "Sent to the model along with the transcript when the result is “Clean up”."))
                 .settingsNote()
         }
     }
@@ -211,8 +226,8 @@ struct DictationPane: View {
                 .textCase(nil)
             }
         } footer: {
-            Text(loc("Les 50 dernières dictées, sur ce Mac seulement : le texte entendu et sa version nettoyée, jamais l'audio.",
-                     en: "The last 50 dictations, on this Mac only: the text heard and its cleaned-up version, never the audio."))
+            Text(loc("Les 50 dernières dictées, sur ce Mac seulement : ce qui a été dit et ce qui a été collé, jamais l'audio.",
+                     en: "The last 50 dictations, on this Mac only: what was said and what was pasted, never the audio."))
                 .settingsNote()
         }
     }
@@ -235,9 +250,12 @@ struct DictationPane: View {
                 .textSelection(.enabled)
 
             HStack(spacing: 8) {
-                Button(loc("Copier le brut", en: "Copy raw")) { copy(entry.raw) }
-                Button(loc("Copier le nettoyé", en: "Copy cleaned")) { copy(entry.cleaned ?? "") }
-                    .disabled(entry.cleaned == nil)
+                if let cleaned = entry.cleaned {
+                    Button(loc("Copier le texte collé", en: "Copy pasted text")) { copy(cleaned) }
+                    Button(loc("Copier tel que dit", en: "Copy as said")) { copy(entry.raw) }
+                } else {
+                    Button(loc("Copier", en: "Copy")) { copy(entry.raw) }
+                }
                 Spacer()
             }
             .controlSize(.small)
@@ -269,7 +287,7 @@ struct DictationPane: View {
     private static let frozenVocabulary = "Okonoma\nClaudio\nl'a pas compris → Lapacompris"
 
     /// Three dictations that never happened, for the preview: one cleaned
-    /// up, one in the other language, one pasted raw.
+    /// up, one in the other language, one pasted as said.
     private static var frozenHistory: [RecentDictation] {
         let day = Date(timeIntervalSinceReferenceDate: 811_000_000)
         return [

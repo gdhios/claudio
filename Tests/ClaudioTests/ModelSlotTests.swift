@@ -34,12 +34,6 @@ final class ModelSlotTests: XCTestCase {
                        "the long text answers for the facts: never a small model by default")
     }
 
-    /// "Raw" means no model at all: only dictation can paste the transcript
-    /// as heard, every other slot has nothing to do without a model.
-    func testOnlyDictationOffersRaw() {
-        XCTAssertEqual(ModelSlot.all.filter(\.allowsRaw), [.dictation])
-    }
-
     /// Unset, a slot is its default; set, it reads back; set back to the
     /// default, the key goes so the slot follows the app's updates.
     func testASlotReadsWritesAndForgetsItsSetting() {

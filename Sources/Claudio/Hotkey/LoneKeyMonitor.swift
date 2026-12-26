@@ -14,8 +14,11 @@ import KeyboardShortcuts
 @MainActor
 final class LoneKeyMonitor {
     private weak var coordinator: DictationCoordinator?
-    private lazy var gesture = LoneKeyGesture(keys: [], guards: .system,
-                                              schedule: Self.schedule) { [weak self] intent in
+    private lazy var gesture = LoneKeyGesture(
+        keys: [],
+        guards: .system(isSpokenTo: { [weak self] in self?.coordinator?.isSpokenTo ?? false }),
+        schedule: Self.schedule
+    ) { [weak self] intent in
         self?.perform(intent)
     }
     /// Which shortcut each lone key is, as last read from the settings.
@@ -118,12 +121,15 @@ final class LoneKeyMonitor {
 }
 
 extension LoneKeyGesture.Guards {
-    static let system = LoneKeyGesture.Guards(
-        isTrusted: { AXIsProcessTrusted() },
-        isSecureInputOn: { IsSecureEventInputEnabled() },
-        // A recorder records while its field editor has the keyboard.
-        isRecordingShortcut: {
-            (NSApp.keyWindow?.firstResponder as? NSText)?.delegate is KeyboardShortcuts.RecorderCocoa
-        }
-    )
+    static func system(isSpokenTo: @escaping @MainActor () -> Bool) -> LoneKeyGesture.Guards {
+        LoneKeyGesture.Guards(
+            isTrusted: { AXIsProcessTrusted() },
+            isSecureInputOn: { IsSecureEventInputEnabled() },
+            // A recorder records while its field editor has the keyboard.
+            isRecordingShortcut: {
+                (NSApp.keyWindow?.firstResponder as? NSText)?.delegate is KeyboardShortcuts.RecorderCocoa
+            },
+            isSpokenTo: isSpokenTo
+        )
+    }
 }

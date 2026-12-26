@@ -35,6 +35,21 @@ final class RecentDictationPasterTests: XCTestCase {
         XCTAssertEqual(bench.steps.suffix(2), [.paste(text), .announce(.pasted)])
     }
 
+    /// No field had the cursor: the pill says ⌘V, not "pasted".
+    func testAPasteNoFieldTookIsAnnouncedAsACopy() async {
+        let bench = PasterBench(outcome: .ready)
+        await bench.paster.paste(text)
+        XCTAssertEqual(bench.steps.suffix(2), [.paste(text), .announce(.copied)])
+    }
+
+    /// Something else was copied meanwhile: the text is on no clipboard, and
+    /// no pill claims it is.
+    func testACopyMadeMeanwhileIsNotAnnounced() async {
+        let bench = PasterBench(outcome: .replaced)
+        await bench.paster.paste(text)
+        XCTAssertEqual(bench.steps.last, .paste(text))
+    }
+
     func testACopyIsAnnouncedAsACopy() async {
         let bench = PasterBench(app: nil)
         await bench.paster.paste(text)
@@ -90,7 +105,8 @@ private final class PasterBench {
 
     /// `app` is the one in front when the row is clicked, `nil` when it's
     /// Claudio; `allowed` is the Accessibility permission.
-    init(app: NSRunningApplication? = .current, allowed: Bool = true) {
+    /// `outcome` is what the paste comes to.
+    init(app: NSRunningApplication? = .current, allowed: Bool = true, outcome: PasteOutcome = .taken) {
         built = RecentDictationPaster(
             pasting: PasteService(
                 isAllowed: { [weak self] in
@@ -106,10 +122,11 @@ private final class PasterBench {
                 paste: { [weak self] text, target in
                     self?.steps.append(.paste(text))
                     self?.restoredClipboards.append(target.clipboard != nil)
-                }
+                    return outcome
+                },
+                copy: { [weak self] text in self?.steps.append(.copy(text)) }
             ),
             closePanels: { [weak self] in self?.steps.append(.closePanels) },
-            copy: { [weak self] text in self?.steps.append(.copy(text)) },
             announce: { [weak self] outcome in self?.steps.append(.announce(outcome)) },
             menuClosing: .zero
         )

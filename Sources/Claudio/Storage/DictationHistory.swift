@@ -12,7 +12,7 @@ struct RecentDictation: Codable, Equatable, Sendable {
     /// The transcript, as the engine returned it. Always present: it is the
     /// one thing a failed cleanup can't take away.
     var raw: String
-    /// The cleaned-up text, absent when the "Raw" model is picked or the
+    /// The cleaned-up text, absent when it was pasted as said or the
     /// cleanup pass failed.
     var cleaned: String?
 

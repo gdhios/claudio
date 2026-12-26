@@ -34,7 +34,13 @@ final class PreviewDelegate: NSObject, NSApplicationDelegate {
         } else if mode.hasPrefix("toast") {
             // The pill a click on a recent dictation leaves, held long
             // enough for the shot to find it.
-            ClipboardToast.shared.show(mode == "toast-copied" ? .copied : .pasted, for: .seconds(60))
+            let message: ToastMessage = switch mode {
+            case "toast-copied": RecentDictationOutcome.copied.toast
+            case "toast-dictation-ready": .dictationReady
+            case "toast-text-ready": .textReady
+            default: RecentDictationOutcome.pasted.toast
+            }
+            Toast.shared.show(message, for: .seconds(60))
         } else if mode == "barre-de-menus" {
             showMenuBarPreview()
         } else if mode.hasPrefix("panel-listening") || mode.hasPrefix("panel-dictation") {

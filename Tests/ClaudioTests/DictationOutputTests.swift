@@ -26,13 +26,14 @@ final class DictationOutputTests: XCTestCase {
     /// back after the next release. They are added to, never renamed.
     func testTheRawValuesAreTheStorageKeys() {
         XCTAssertEqual(DictationOutput.allCases.map(\.rawValue),
-                       ["cleanup", "translateEN", "makePrompt"])
+                       ["asSaid", "cleanup", "translateEN", "makePrompt"])
     }
 
     /// The two model-backed outputs borrow the name of the action they
     /// reuse, so the picker and the palette say the same thing.
     func testEachOutputNamesItselfAfterTheActionItReuses() {
         useLanguage(.french)
+        XCTAssertEqual(DictationOutput.asSaid.title, "Coller tel que dit")
         XCTAssertEqual(DictationOutput.cleanup.title, "Nettoyer")
         XCTAssertEqual(DictationOutput.translateEN.title, "Traduire en anglais")
         XCTAssertEqual(DictationOutput.makePrompt.title, "Structurer en prompt")
@@ -80,7 +81,7 @@ final class DictationOutputTests: XCTestCase {
     /// rule it is about to break.
     func testATransformingOutputCarriesNoneOfTheCleanupsContradictions() {
         useLanguage(.french)
-        for output in DictationOutput.allCases where output != .cleanup {
+        for output in DictationOutput.allCases where output.action != nil {
             let prompt = output.systemPrompt(keeping: [])
             // The cleanup's own wording, not the actions': an action saying
             // "keep the text's language" about its own job is right, and the
@@ -112,7 +113,7 @@ final class DictationOutputTests: XCTestCase {
     func testEveryOutputWrapsTheTranscript() {
         XCTAssertEqual(DictationOutput.cleanup.userMessage(for: "bonjour"),
                        DictationCleanup.wrappingTranscript("bonjour"))
-        for output in DictationOutput.allCases where output != .cleanup {
+        for output in DictationOutput.allCases where output.action != nil {
             let message = output.userMessage(for: "bonjour")
             XCTAssertTrue(message.contains("<texte_source>"), output.rawValue)
             XCTAssertTrue(message.contains("bonjour"), output.rawValue)

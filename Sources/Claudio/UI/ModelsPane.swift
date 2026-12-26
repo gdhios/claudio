@@ -68,8 +68,7 @@ struct ModelSlotRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ModelPicker(title ?? slot.title, selection: $choice, localModels: localModels,
-                        allowsRaw: slot.allowsRaw)
+            ModelPicker(title ?? slot.title, selection: $choice, localModels: localModels)
                 .onChange(of: choice) { slot.set(choice) }
             ModelChoiceCaption(choice: choice, defaultChoice: slot.defaultChoice)
         }

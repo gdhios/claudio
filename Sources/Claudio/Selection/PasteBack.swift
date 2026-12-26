@@ -8,7 +8,7 @@ struct PasteTarget {
     /// frontmost: there is then nowhere to paste.
     var app: NSRunningApplication?
     /// The clipboard as it was, put back after the paste. `nil` leaves the
-    /// pasted text on it (a test's target).
+    /// pasted text on it: a recent dictation, a result copied on purpose.
     var clipboard: PasteboardSnapshot?
     /// That app's name as macOS shows it, `nil` when it has none. A snapshot
     /// like the clipboard's, taken with the app itself: what a dictation is
@@ -22,8 +22,9 @@ struct PasteTarget {
 }
 
 /// The one path that puts a text into another app: activate it, write the
-/// pasteboard, simulate ⌘V, restore the clipboard. Shared by the correction
-/// cycle and by dictation, so a result and a dictation land the same way.
+/// pasteboard, simulate ⌘V, restore the clipboard — once the app took the
+/// text, and only then. Shared by the correction cycle and by dictation, so
+/// a result and a dictation land the same way.
 @MainActor
 enum PasteBack {
     /// The app to paste back into: the frontmost one, unless it's Claudio.
@@ -41,18 +42,34 @@ enum PasteBack {
                            appBundleID: app?.bundleIdentifier)
     }
 
-    /// Pastes into the target, then puts the clipboard back.
-    static func paste(_ text: String, into target: PasteTarget) async {
+    /// Pastes into the target, then puts the clipboard back — unless no
+    /// field took the text: it then stays there, ready for a ⌘V. Putting the
+    /// clipboard back regardless is what used to lose it.
+    static func paste(_ text: String, into target: PasteTarget) async -> PasteOutcome {
         target.app?.activate()
         try? await Task.sleep(for: Constants.activationDelay)
-
-        let pasted = NSPasteboard.general.setText(text)
-        Keystroke.simulate(virtualKey: Keystroke.keyV, flags: .maskCommand)
-
-        if let snapshot = target.clipboard {
-            try? await Task.sleep(for: Constants.clipboardRestoreDelay)
-            snapshot.restore(ifUnchangedSince: pasted)
+        return await send(text, restoring: target.clipboard, on: .general) {
+            Keystroke.simulate(virtualKey: Keystroke.keyV, flags: .maskCommand)
         }
+    }
+
+    /// The clipboard's part of it, on any pasteboard and any keystroke.
+    static func send(_ text: String, restoring clipboard: PasteboardSnapshot?, on pasteboard: NSPasteboard,
+                     within timeout: Duration = Constants.pasteReadTimeout,
+                     restoreDelay: Duration = Constants.clipboardRestoreDelay,
+                     keystroke: () -> Void) async -> PasteOutcome {
+        let offer = PasteOffer(text, on: pasteboard, replacing: clipboard)
+        keystroke()
+
+        let outcome = await offer.outcome(within: timeout)
+        // An app may read it more than once: what comes next waits a little.
+        if outcome == .taken { try? await Task.sleep(for: restoreDelay) }
+        if outcome == .taken, let clipboard {
+            clipboard.restore(to: pasteboard, ifUnchangedSince: offer.changeCount)
+        } else {
+            offer.keep()
+        }
+        return outcome
     }
 }
 
@@ -66,9 +83,12 @@ struct PasteService {
     /// it and explains itself when it's missing.
     var isAllowed: @MainActor () -> Bool
     var capture: @MainActor () -> PasteTarget
-    var paste: @MainActor (String, PasteTarget) async -> Void
+    var paste: @MainActor (String, PasteTarget) async -> PasteOutcome
+    /// Leaves a text on the clipboard when there is no pasting it.
+    var copy: @MainActor (String) -> Void
 
     static let system = PasteService(isAllowed: AccessibilityPermission.ensureGranted,
                                      capture: PasteBack.captureTarget,
-                                     paste: PasteBack.paste)
+                                     paste: PasteBack.paste,
+                                     copy: { NSPasteboard.general.setText($0) })
 }

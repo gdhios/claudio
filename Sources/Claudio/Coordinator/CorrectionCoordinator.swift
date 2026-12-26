@@ -69,6 +69,8 @@ final class CorrectionCoordinator {
     private let makePanel: PanelMaker
     private let galette: GaletteService
     private let history: TransformHistory
+    /// Says a text is on the clipboard.
+    private let notify: @MainActor (ToastMessage) -> Void
 
     init(durations: PanelMessageDurations = .standard,
          pasting: PasteService = .system,
@@ -77,7 +79,8 @@ final class CorrectionCoordinator {
          client: @escaping TextStreamClientFactory.Maker = TextStreamClientFactory.make(for:),
          panel: @escaping PanelMaker = CorrectionCoordinator.systemPanel,
          galette: GaletteService = .system,
-         history: TransformHistory = .shared) {
+         history: TransformHistory = .shared,
+         notify: @escaping @MainActor (ToastMessage) -> Void = { Toast.shared.show($0, for: .seconds(3)) }) {
         self.durations = durations
         self.pasting = pasting
         self.captureSelection = selection
@@ -86,6 +89,7 @@ final class CorrectionCoordinator {
         self.makePanel = panel
         self.galette = galette
         self.history = history
+        self.notify = notify
     }
 
     // MARK: - Triggering
@@ -393,8 +397,8 @@ final class CorrectionCoordinator {
         let text = session.correctedText
         dismiss()
 
-        Task { @MainActor [pasting] in
-            await pasting.paste(text, target)
+        Task { @MainActor [pasting, notify] in
+            if await pasting.paste(text, target) == .ready { notify(.textReady) }
         }
     }
 

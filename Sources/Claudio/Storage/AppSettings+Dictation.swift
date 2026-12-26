@@ -25,6 +25,14 @@ extension AppSettings {
     private static let dictationSecondaryOutputKey = "dictationSecondaryOutput"
 
     private static let dictationPausesMediaKey = "dictationPausesMedia"
+    private static let dictationEngineKey = "dictationEngine"
+
+    /// The engine that turns the voice into text: Apple's by default, the
+    /// one that needs no download.
+    static var dictationEngine: DictationEngineChoice {
+        get { UserDefaults.standard.choice(dictationEngineKey, default: .apple) }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: dictationEngineKey) }
+    }
 
     /// Pause whatever is playing while dictation listens, and resume it when
     /// the microphone closes. On by default: dictating over music is what
@@ -47,19 +55,30 @@ extension AppSettings {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: dictationSecondaryLanguageKey) }
     }
 
-    /// What the "Dictate" shortcut's dictation becomes. Cleanup by default:
-    /// what every dictation did before there was a choice. A value written
-    /// by a future version falls back to it rather than to no output at all.
+    /// What the "Dictate" shortcut's dictation becomes. As said by default:
+    /// at once, with no key and no model. A value written by a future version
+    /// falls back to it rather than to no output at all.
     static var dictationOutput: DictationOutput {
-        get { UserDefaults.standard.choice(dictationOutputKey, default: .cleanup) }
+        get { UserDefaults.standard.choice(dictationOutputKey, default: .asSaid) }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: dictationOutputKey) }
     }
 
     /// Same, for the other-language shortcut, and its own setting: speaking
     /// French to paste English is what a second shortcut is good for.
     static var dictationSecondaryOutput: DictationOutput {
-        get { UserDefaults.standard.choice(dictationSecondaryOutputKey, default: .cleanup) }
+        get { UserDefaults.standard.choice(dictationSecondaryOutputKey, default: .asSaid) }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: dictationSecondaryOutputKey) }
+    }
+
+    /// "Raw" used to be a cleanup model, which left both outputs without
+    /// effect: it is an output now. Run once at launch, it leaves nothing to
+    /// do the next time.
+    static func turnRawModelIntoOutput(in defaults: UserDefaults = .standard) {
+        let key = ModelSlot.dictation.storageKey
+        guard defaults.string(forKey: key) == ModelChoice.raw.storageValue else { return }
+        defaults.set(DictationOutput.asSaid.rawValue, forKey: dictationOutputKey)
+        defaults.set(DictationOutput.asSaid.rawValue, forKey: dictationSecondaryOutputKey)
+        defaults.removeObject(forKey: key)
     }
 
     /// Custom cleanup prompt (nil = the code's default). Same contract as the

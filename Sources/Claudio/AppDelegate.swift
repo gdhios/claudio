@@ -4,14 +4,14 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusMenu: StatusMenu?
     private let coordinator = CorrectionCoordinator()
-    /// Dictation's own coordinator, on Apple's engine. Built here and kept
+    /// Dictation's own coordinator, on Apple's engine or Parakeet. Built here and kept
     /// for the life of the app: the hold shortcuts hold a weak reference to
     /// it, and the microphone only opens on a press.
     ///
     /// Its panel takes the listening one off the screen first: every panel
     /// opens in the same spot, and the one that is key takes the keyboard.
     private lazy var dictation = DictationCoordinator(
-        engine: AppleSpeechEngine(),
+        engine: AppleSpeechEngine(standIn: { ParakeetStatus.shared.transcriber }),
         panel: { [weak self] session, coordinator in
             self?.listening.dismiss()
             return DictationCoordinator.systemPanel(for: session, coordinator: coordinator)
@@ -24,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// instruction instead of typing it. Its own engine, so a dictation
     /// still listening never shares one with it.
     private lazy var spokenInstruction = SpokenInstructionCoordinator(
-        engine: AppleSpeechEngine(),
+        engine: AppleSpeechEngine(standIn: { ParakeetStatus.shared.transcriber }),
         panel: .freeAction(coordinator)
     )
     private let settingsController = SettingsWindowController()
@@ -44,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .primary: .dictate
             case .secondary: .dictateOtherLanguage
             }
-            self?.dictation.keyDown(language: shortcut.language, output: output)
+            self?.dictation.keyDown(language: shortcut.language, output: shortcut.output(forKeyAsking: output))
         },
         dictationUp: { [weak self] in self?.dictation.keyUp() },
         dictationCancel: { [weak self] in self?.dictation.escape() },
@@ -54,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ))
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AppSettings.turnRawModelIntoOutput()
         coordinator.openSettings = { [weak self] in self?.settingsController.show() }
         // A panel gone is a microphone that has nothing left to listen for:
         // Esc, another shortcut or a paste all end a spoken instruction.
@@ -65,14 +66,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.listening.dismiss()
         }
         // One panel on screen: a correction or a spoken instruction ends a
-        // dictation left listening hands-free. What it heard is kept in
-        // "Recent dictations" and the music resumes, as for "What's playing?".
-        coordinator.onOpen = { [weak self] in self?.dictation.dismiss() }
+        // dictation left listening hands-free. What it heard is ready to
+        // paste and the music resumes, as for "What's playing?".
+        coordinator.onOpen = { [weak self] in self?.dictation.interrupt() }
         listening.openSettings = { [weak self] in self?.settingsController.show() }
         // One panel on screen, the other way round.
         listening.onOpen = { [weak self] in
             self?.coordinator.dismiss()
-            self?.dictation.dismiss()
+            self?.dictation.interrupt()
         }
         // The palette's "What's playing?" row. Its own panel closes the
         // palette's through `onOpen` above, before the new session exists:
@@ -96,6 +97,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.statusMenu?.showUpdate(feed)
         }
         UpdateChecker.shared.startPeriodicChecks()
+        // Parakeet, when it is dictation's engine: loaded before the first
+        // press rather than on it.
+        ParakeetStatus.shared.follow()
         // The model list, at launch too: a model the API added is called
         // with what it accepts before Settings are ever opened.
         Task { await ModelCatalog.shared.refreshIfStale() }

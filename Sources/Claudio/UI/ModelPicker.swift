@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The one model picker, wherever a model is chosen: the Claude models of
-/// the catalog, flagged when the API added them, the local models the Ollama
-/// server has pulled, and "Raw" where no model is a valid answer. The chosen
+/// the catalog, flagged when the API added them, and the local models the
+/// Ollama server has pulled. The chosen
 /// model stays offered even when neither list has it: a picker with no row
 /// for its value would show a blank line.
 struct ModelPicker: View {
@@ -10,14 +10,12 @@ struct ModelPicker: View {
     @Binding var selection: ModelChoice
     /// Models pulled on the Ollama server, as `LocalModels.discover` found them.
     let localModels: [String]
-    let allowsRaw: Bool
     @ObservedObject private var catalog = ModelCatalog.shared
 
-    init(_ title: String, selection: Binding<ModelChoice>, localModels: [String], allowsRaw: Bool = false) {
+    init(_ title: String, selection: Binding<ModelChoice>, localModels: [String]) {
         self.title = title
         _selection = selection
         self.localModels = localModels
-        self.allowsRaw = allowsRaw
     }
 
     private var offeredLocalModels: [String] {
@@ -37,11 +35,6 @@ struct ModelPicker: View {
             Section(loc("Local (Ollama)", en: "Local (Ollama)")) {
                 ForEach(offeredLocalModels, id: \.self) { name in
                     Text(name).tag(ModelChoice.ollama(model: name))
-                }
-            }
-            if allowsRaw {
-                Section(loc("Sans modèle", en: "No model")) {
-                    Text(ModelChoice.raw.displayName).tag(ModelChoice.raw)
                 }
             }
         }

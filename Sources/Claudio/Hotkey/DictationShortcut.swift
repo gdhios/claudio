@@ -22,4 +22,11 @@ enum DictationShortcut: CaseIterable, Sendable {
         case .dictateOtherLanguage: AppSettings.dictationSecondaryOutput
         }
     }
+
+    /// What a Stream Deck key asking for `wanted` gets. Its plain "Dictate"
+    /// travels as a cleanup, from when every dictation was one: it is as
+    /// said, unless this shortcut is set to clean up.
+    func output(forKeyAsking wanted: DictationOutput) -> DictationOutput {
+        wanted == .cleanup && output != .cleanup ? .asSaid : wanted
+    }
 }

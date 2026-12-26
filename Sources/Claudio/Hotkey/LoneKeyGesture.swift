@@ -5,7 +5,8 @@ import Foundation
 /// hands-free. The catch is that the key is also half of every combination
 /// typed with it — on AZERTY, ⌥⇧L types "|" and ⌥( types "{" — so a press
 /// only becomes a dictation once the key has stayed down alone for a moment,
-/// and a dictation that turns out to be a combination is cancelled.
+/// and a dictation that turns out to be a combination is cancelled. Once
+/// someone is speaking, it no longer can be one.
 ///
 /// Pure: it is fed what the keyboard and the mouse did, schedules its delay
 /// through a closure and says what the dictation should do. `LoneKeyMonitor`
@@ -45,6 +46,9 @@ final class LoneKeyGesture {
         /// A shortcut recorder has the keyboard in Settings: the key is being
         /// recorded, not used.
         var isRecordingShortcut: @MainActor () -> Bool
+        /// Words are being dictated under the held key: what is typed or
+        /// clicked meanwhile makes no combination of it. Read on each event.
+        var isSpokenTo: @MainActor () -> Bool
     }
 
     /// Runs `work` after `delay` seconds, unless the closure handed back is
@@ -117,12 +121,10 @@ final class LoneKeyGesture {
                 state = .idle
                 emit(.release)
             } else if key.othersAreDown(in: flags) {
-                state = .ignoring(key)
-                emit(.cancel)
+                cancelUnlessSpokenTo(key)
             }
         case (.held(let key), .keyDown), (.held(let key), .mouseDown):
-            state = .ignoring(key)
-            emit(.cancel)
+            cancelUnlessSpokenTo(key)
 
         case (.ignoring(let key), .modifiersChanged(let keyCode, let flags)):
             if Self.isRelease(of: key, keyCode: keyCode, flags: flags) { state = .idle }
@@ -145,6 +147,12 @@ final class LoneKeyGesture {
         cancelDelay = schedule(Self.armingDelay) { [weak self] in
             self?.handle(.delayElapsed)
         }
+    }
+
+    private func cancelUnlessSpokenTo(_ key: LoneModifierKey) {
+        guard !guards.isSpokenTo() else { return }
+        state = .ignoring(key)
+        emit(.cancel)
     }
 
     private func drop(_ key: LoneModifierKey) {

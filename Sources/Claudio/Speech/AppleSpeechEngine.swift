@@ -10,6 +10,9 @@ import Speech
 /// always emit the whole text of the session, never a delta, and both end
 /// their stream exactly once.
 ///
+/// Parakeet, when Settings has it and it is loaded, takes the recognizer's
+/// place behind the same microphone (`SpeechRun+Parakeet.swift`).
+///
 /// Thread safety: `start`, `stop` and `cancel` come from the main actor
 /// while the audio and recognition callbacks arrive on their own queues.
 /// Everything mutable therefore lives behind a lock — in `SpeechRun` and
@@ -27,7 +30,10 @@ final class AppleSpeechEngine: SpeechEngine, @unchecked Sendable {
     private let lock = NSLock()
     private var current: SpeechRun?
 
-    init() {}
+    /// The engine that stands in for Apple's, asked at each start.
+    private let standIn: @MainActor @Sendable () -> SampleTranscriber?
+
+    init(standIn: @escaping @MainActor @Sendable () -> SampleTranscriber? = { nil }) { self.standIn = standIn }
 
     func start(locale: Locale, contextualStrings: [String]) -> AsyncStream<TranscriptEvent> {
         let (stream, continuation) = AsyncStream<TranscriptEvent>.makeStream()
@@ -40,8 +46,8 @@ final class AppleSpeechEngine: SpeechEngine, @unchecked Sendable {
         // Started twice without a stop: the first session goes, silently.
         previous?.requestCancel()
 
-        Task { [weak self] in
-            await run.drive(locale: locale, contextualStrings: contextualStrings)
+        Task { [weak self, standIn] in
+            await run.drive(locale: locale, contextualStrings: contextualStrings, standIn: await standIn())
             self?.forget(run)
         }
         return stream
@@ -75,7 +81,7 @@ extension SpeechRun {
     /// The whole life of one dictation. Whatever happens — a refused
     /// permission, a missing language, a cancel, a recognizer that goes
     /// quiet — the microphone is released and the stream is finished.
-    func drive(locale: Locale, contextualStrings: [String]) async {
+    func drive(locale: Locale, contextualStrings: [String], standIn: SampleTranscriber? = nil) async {
         defer {
             releaseResources()
             sink.finishSilently()
@@ -88,6 +94,10 @@ extension SpeechRun {
             return
         }
         if isCancelled { return }
+        if let standIn {
+            await driveParakeet(standIn, terms: contextualStrings)
+            return
+        }
         #if canImport(Speech) && compiler(>=6.2)
         // The macOS 26 path only compiles against an SDK that knows
         // `SpeechAnalyzer`, which shipped with the Swift 6.2 toolchain.

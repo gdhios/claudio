@@ -24,8 +24,7 @@ final class DictationSession: ObservableObject {
     /// The language the engine was started in. The session's own, not the
     /// setting's: changing the setting mid-dictation changes nothing here.
     let language: DictationLanguage
-    /// The model doing the cleanup, `.raw` when the transcript is pasted as
-    /// it was heard.
+    /// The model asked for the output, `.raw` when none is.
     let model: ModelChoice
     /// What this dictation is becoming: cleaned up, translated, turned into
     /// a prompt. The shortcut's own, read on the press like the language.

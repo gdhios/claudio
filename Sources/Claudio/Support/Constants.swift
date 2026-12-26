@@ -31,6 +31,8 @@ enum Constants {
     static let activationDelay: Duration = .milliseconds(150)   // after reactivating the target app
     static let clipboardRestoreDelay: Duration = .milliseconds(500)  // before restoring the clipboard
                                                                 // (increase if an app reads the pasteboard slowly)
+    static let pasteReadTimeout: Duration = .seconds(1)         // nobody read the text by then: no field took it
+    static let pasteReadPollInterval: Duration = .milliseconds(20)
 
     // Update: a plain read of version.json on the site (no data sent).
     static let updateFeedURL = URL(string: "https://claudio.okonoma.com/version.json")!

@@ -102,7 +102,7 @@ extension SpeechRun {
         }
 
         microphone.tap(bufferSize: 4096, levelsTo: sink) { buffer in
-            guard let converted = Self.convert(buffer, with: converter, to: analysisFormat) else { return }
+            guard let converted = converter.converted(buffer) else { return }
             inputSink.yield(AnalyzerInput(buffer: converted))
         }
 
@@ -138,35 +138,6 @@ extension SpeechRun {
         case .cancelled:
             teardown()
         }
-    }
-
-    /// The microphone rarely speaks the format the transcriber wants; this
-    /// is the one place the two meet. A buffer that can't be converted is
-    /// dropped rather than sent malformed: a hole in the sound costs a word,
-    /// a bad buffer costs the session.
-    private static func convert(_ buffer: AVAudioPCMBuffer,
-                                with converter: AVAudioConverter,
-                                to format: AVAudioFormat) -> AVAudioPCMBuffer? {
-        let ratio = format.sampleRate / buffer.format.sampleRate
-        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1024
-        guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return nil }
-        // The block runs synchronously inside `convert`, on this thread,
-        // and is asked for the one buffer we already hold: `nonisolated`
-        // says so, since the audio types carry no `Sendable` of their own.
-        nonisolated(unsafe) let source = buffer
-        nonisolated(unsafe) var offered = false
-        var error: NSError?
-        converter.convert(to: output, error: &error) { _, status in
-            if offered {
-                status.pointee = .noDataNow
-                return nil
-            }
-            offered = true
-            status.pointee = .haveData
-            return source
-        }
-        guard error == nil, output.frameLength > 0 else { return nil }
-        return output
     }
 }
 #endif

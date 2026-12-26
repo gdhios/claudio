@@ -1,7 +1,7 @@
 import Foundation
 
-/// What a dictation becomes once it is said: cleaned up, translated to
-/// English, or turned into a prompt. Each shortcut carries its own, which is
+/// What a dictation becomes once it is said: pasted as it was said, cleaned
+/// up, translated to English, or turned into a prompt. Each shortcut carries its own, which is
 /// what makes "speak French, paste corrected English" one keystroke.
 ///
 /// Never a second model call: a transforming output sends a short
@@ -12,17 +12,22 @@ import Foundation
 ///
 /// The rawValue is the storage key: add cases, never rename them.
 enum DictationOutput: String, CaseIterable, Sendable {
-    /// Today's behaviour, and the default: punctuate, drop the hesitations,
-    /// keep the language and the words.
+    /// The default: pasted as soon as the key comes up, with no model on the
+    /// way. The names spelled their way and the "uh"s dropped, on this Mac.
+    case asSaid
+    /// Punctuate, drop the hesitations, keep the language and the words.
     case cleanup
     case translateEN
     case makePrompt
 
+    /// Whether a model is asked anything: a key, a wait and a cost.
+    var asksAModel: Bool { self != .asSaid }
+
     /// The catalog action whose prompt this output reuses. None for the
-    /// cleanup, whose prompt is `DictationCleanup`'s.
+    /// cleanup, whose prompt is `DictationCleanup`'s, nor as said.
     var action: ClaudioAction? {
         switch self {
-        case .cleanup: nil
+        case .asSaid, .cleanup: nil
         case .translateEN: .translateEN
         case .makePrompt: .makePrompt
         }
@@ -31,7 +36,8 @@ enum DictationOutput: String, CaseIterable, Sendable {
     /// Label in the Dictation settings. The two model-backed ones borrow the
     /// action's own name, so the picker and the palette say the same thing.
     var title: String {
-        action?.menuTitle ?? loc("Nettoyer", en: "Clean up")
+        self == .asSaid ? loc("Coller tel que dit", en: "Paste as said")
+            : action?.menuTitle ?? loc("Nettoyer", en: "Clean up")
     }
 
     /// What the panel says while the model works: naming the output costs

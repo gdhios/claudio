@@ -5,8 +5,18 @@ import AppKit
 struct PasteboardSnapshot {
     private let itemsByType: [[NSPasteboard.PasteboardType: Data]]
 
+    private init(itemsByType: [[NSPasteboard.PasteboardType: Data]]) {
+        self.itemsByType = itemsByType
+    }
+
+    /// A clipboard holding nothing but `text`.
+    init(text: String) {
+        self.init(itemsByType: [[.string: Data(text.utf8)]])
+    }
+
     @MainActor
     static func capture(from pasteboard: NSPasteboard = .general) -> PasteboardSnapshot {
+        if let toCome = PasteOffer.contentToCome(on: pasteboard) { return toCome }
         let items = (pasteboard.pasteboardItems ?? []).map { item in
             Dictionary(
                 item.types.compactMap { type in item.data(forType: type).map { (type, $0) } },

@@ -27,6 +27,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let recentDictationsItem = NSMenuItem()
     private let recentDictationsMenu = NSMenu()
     private var updateItem: NSMenuItem?
+    /// Hidden while no dictation was made.
+    private var lastDictationItem: NSMenuItem?
     /// The rows built once, each with the way to say its title: the
     /// interface language can change while the app runs, and they are
     /// named again every time the menu opens.
@@ -45,7 +47,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     private func build() {
-        // At the top: the single entry point, which contains all the others.
+        // One click from the menu bar: the dictation that just went astray is
+        // the one looked for, not one of the last five.
+        lastDictationItem = addFixed({ loc("Coller la dernière dictée", en: "Paste the last dictation") },
+                                     #selector(lastDictationFromMenu))
+        // The single entry point, which contains all the others.
         addFixed({ PaletteCatalog.menuTitle }, #selector(paletteFromMenu))
         menu.addItem(.separator())
 
@@ -123,6 +129,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             for (item, title) in fixedRows { item.title = title() }
             recentsItem.isHidden = TransformHistory.shared.recents.entries.isEmpty
             recentDictationsItem.isHidden = DictationHistory.shared.recents.entries.isEmpty
+            lastDictationItem?.isHidden = recentDictationsItem.isHidden
         } else if menu === recentsMenu {
             rebuildRecents()
         } else if menu === recentDictationsMenu {
@@ -238,6 +245,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func recentDictationFromMenu(_ sender: NSMenuItem) {
         guard let text = sender.representedObject as? String else { return }
         actions.recentDictation(text)
+    }
+
+    /// Read on the click: the cleanup may have come back since the menu opened.
+    @objc private func lastDictationFromMenu() {
+        guard let last = DictationHistory.shared.recents.entries.first else { return }
+        actions.recentDictation(last.pastedText)
     }
 
     @objc private func openSettings() { actions.openSettings() }

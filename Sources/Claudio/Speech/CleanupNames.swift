@@ -20,16 +20,16 @@ enum CleanupNames {
     ///   case was heard as the noun, not as the app;
     /// - for part of a longer term: "Claudio code" is "Claude Code" misheard.
     static func restoring(_ terms: [String], in cleaned: String, from raw: String) -> String {
-        let said = CorrectionDiff.tokens(in: raw).filter(isWord)
+        let said = TextTokens.of(raw).filter(isWord)
         let spelled = positions(of: terms, in: said, exactly: true)
         guard !spelled.isEmpty else { return cleaned }
 
-        var tokens = CorrectionDiff.tokens(in: cleaned)
+        var tokens = TextTokens.of(cleaned)
         let places = tokens.indices.filter { isWord(tokens[$0]) }
         let before = said.map(folded)
         let after = places.map { folded(tokens[$0]) }
         let wasSaid = Set(before)
-        let phrases = terms.filter { CorrectionDiff.tokens(in: $0).filter(isWord).count > 1 }
+        let phrases = terms.filter { TextTokens.of($0).filter(isWord).count > 1 }
         let inPhrase = positions(of: phrases, in: after)
 
         for gap in gaps(from: before, to: after)
@@ -47,7 +47,7 @@ enum CleanupNames {
     private static func positions(of terms: [String], in text: [String], exactly: Bool = false) -> Set<Int> {
         var positions = Set<Int>()
         for term in terms {
-            let words = CorrectionDiff.tokens(in: term).filter(isWord)
+            let words = TextTokens.of(term).filter(isWord)
             let wanted = exactly ? words : words.map(folded)
             guard wanted.joined().count > 1, wanted.count <= text.count else { continue }
             for start in 0...(text.count - wanted.count)

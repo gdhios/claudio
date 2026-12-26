@@ -141,6 +141,23 @@ final class LoneKeyGestureTests: XCTestCase {
         XCTAssertEqual(bench.intents, [.press(.rightOption), .cancel])
     }
 
+    /// Once words are being said, a click to place the cursor, a key or
+    /// another modifier ends nothing: only the release does.
+    func testWhileSpokenToNothingButTheReleaseEndsThePress() {
+        let bench = Bench()
+        bench.press(.rightOption)
+        bench.waitOutTheDelay()
+        bench.spokenTo = true
+        bench.click()
+        bench.typeAKey()
+        bench.press(.leftShift)
+        bench.release(.leftShift)
+        XCTAssertEqual(bench.intents, [.press(.rightOption)])
+
+        bench.release(.rightOption)
+        XCTAssertEqual(bench.intents, [.press(.rightOption), .release])
+    }
+
     /// Whatever ended the last press, the next lone one is a press again.
     func testAPressAfterACancelWorksAgain() {
         let bench = Bench()
@@ -295,6 +312,7 @@ private final class Bench {
     var trusted = true
     var secureInput = false
     var recording = false
+    var spokenTo = false
     var keyboard = FakeModifierKeyboard()
 
     private(set) var intents: [LoneKeyGesture.Intent] = []
@@ -313,7 +331,8 @@ private final class Bench {
             guards: LoneKeyGesture.Guards(
                 isTrusted: { [unowned self] in trusted },
                 isSecureInputOn: { [unowned self] in secureInput },
-                isRecordingShortcut: { [unowned self] in recording }
+                isRecordingShortcut: { [unowned self] in recording },
+                isSpokenTo: { [unowned self] in spokenTo }
             ),
             schedule: { [unowned self] delay, work in
                 delays.append(delay)
